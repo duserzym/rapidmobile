@@ -9,6 +9,11 @@ on:
       - 'RapidCompanion.xcconfig'
       - '.github/workflows/ios-build.yml'
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: Capture the iPhone and iPad demo screens
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,6 +35,8 @@ jobs:
           test "$(plutil -extract UIDeviceFamily.0 raw "$APP/Info.plist")" = 1
           test "$(plutil -extract UIDeviceFamily.1 raw "$APP/Info.plist")" = 2
       - name: Launch on iPhone and iPad simulators
+        env:
+          CAPTURE_SCREENSHOTS: ${{ inputs.screenshots || false }}
         run: |
           xcrun simctl list devices booted --json
           xcrun simctl list devices available --json > "$RUNNER_TEMP/rapid-simulators.json"
@@ -49,10 +56,28 @@ jobs:
           PY
           APP="$RUNNER_TEMP/rapid-build/Build/Products/Debug-iphonesimulator/RAPID Companion.app"
           BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")"
+          mkdir -p "$RUNNER_TEMP/rapid-screenshots"
           while read -r family device; do
             echo "Launching RAPID Companion on $family"
             xcrun simctl bootstatus "$device" -b
             xcrun simctl install "$device" "$APP"
-            xcrun simctl launch "$device" "$BUNDLE_ID"
+            if [ "$CAPTURE_SCREENSHOTS" = true ]; then
+              xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi \
+                --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
+                --batteryState unplugged --batteryLevel 100
+              xcrun simctl launch "$device" "$BUNDLE_ID" --demo-screenshot
+              sleep 3
+              xcrun simctl io "$device" screenshot "$RUNNER_TEMP/rapid-screenshots/$family.png"
+            else
+              xcrun simctl launch "$device" "$BUNDLE_ID"
+            fi
             xcrun simctl shutdown "$device"
           done < "$RUNNER_TEMP/rapid-selected-simulators"
+      - name: Upload simulator screenshots
+        if: inputs.screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapidmobile-screenshots
+          path: ${{ runner.temp }}/rapid-screenshots/*.png
+          if-no-files-found: error
+          retention-days: 5

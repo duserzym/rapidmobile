@@ -81,6 +81,13 @@ struct StationDashboard: View {
             if phase == .background { session.suspendForBackground() }
             if phase == .active { session.resumeForeground() }
         }
+        #if DEBUG
+        .task {
+            if ProcessInfo.processInfo.arguments.contains("--demo-screenshot"), session.link == .offline {
+                session.startDemo()
+            }
+        }
+        #endif
         .task(id: session.link == .demo && scenePhase == .active) {
             guard session.link == .demo, scenePhase == .active else { return }
             while !Task.isCancelled {
