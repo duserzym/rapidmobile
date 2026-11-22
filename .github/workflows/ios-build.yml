@@ -1,0 +1,31 @@
+name: iPhone and iPad build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'RAPIDCompanion/**'
+      - 'RAPIDCompanion.xcodeproj/**'
+      - 'RapidCompanion.xcconfig'
+      - '.github/workflows/ios-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned universal simulator app
+        run: |
+          xcodebuild -version
+          xcodebuild -project RAPIDCompanion.xcodeproj -scheme RAPIDCompanion \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/rapid-build" CODE_SIGNING_ALLOWED=NO build
+          APP="$RUNNER_TEMP/rapid-build/Build/Products/Debug-iphonesimulator/RAPID Companion.app"
+          test -d "$APP"
+          test "$(plutil -extract UIDeviceFamily.0 raw "$APP/Info.plist")" = 1
+          test "$(plutil -extract UIDeviceFamily.1 raw "$APP/Info.plist")" = 2
