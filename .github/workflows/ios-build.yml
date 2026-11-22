@@ -64,7 +64,7 @@ jobs:
             if [ "$CAPTURE_SCREENSHOTS" = true ]; then
               xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi \
                 --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
-                --batteryState unplugged --batteryLevel 100
+                --batteryState discharging --batteryLevel 100
               xcrun simctl launch "$device" "$BUNDLE_ID" --demo-screenshot
               sleep 3
               xcrun simctl io "$device" screenshot "$RUNNER_TEMP/rapid-screenshots/$family.png"
