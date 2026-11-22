@@ -29,3 +29,30 @@ jobs:
           test -d "$APP"
           test "$(plutil -extract UIDeviceFamily.0 raw "$APP/Info.plist")" = 1
           test "$(plutil -extract UIDeviceFamily.1 raw "$APP/Info.plist")" = 2
+      - name: Launch on iPhone and iPad simulators
+        run: |
+          xcrun simctl list devices booted --json
+          xcrun simctl list devices available --json > "$RUNNER_TEMP/rapid-simulators.json"
+          python3 - "$RUNNER_TEMP/rapid-simulators.json" <<'PY' > "$RUNNER_TEMP/rapid-selected-simulators"
+          import json
+          import re
+          import sys
+
+          with open(sys.argv[1]) as inventory:
+              runtimes = json.load(inventory)["devices"]
+          ios = [name for name in runtimes if ".iOS-" in name]
+          ios.sort(key=lambda name: tuple(map(int, re.findall(r"\d+", name))), reverse=True)
+          for family in ("iPhone", "iPad"):
+              device = next(device for runtime in ios for device in runtimes[runtime]
+                            if device["name"].startswith(family) and device["isAvailable"])
+              print(f"{family} {device['udid']}")
+          PY
+          APP="$RUNNER_TEMP/rapid-build/Build/Products/Debug-iphonesimulator/RAPID Companion.app"
+          BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")"
+          while read -r family device; do
+            echo "Launching RAPID Companion on $family"
+            xcrun simctl bootstatus "$device" -b
+            xcrun simctl install "$device" "$APP"
+            xcrun simctl launch "$device" "$BUNDLE_ID"
+            xcrun simctl shutdown "$device"
+          done < "$RUNNER_TEMP/rapid-selected-simulators"
