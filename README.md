@@ -1,16 +1,35 @@
-# RAPID Companion
+<p><img src="docs/assets/app-icon.png" width="86" height="86" alt="RAPID Mobile app icon showing the full paleomagnetism instrument"></p>
 
-A native iPhone and iPad companion for the [RAPID desktop paleomagnetism control system](https://github.com/duserzym/RAPID). Follow the desktop workflow live, see instrument health, and request pause, resume, or halt for an active run.
+# RAPID Mobile
 
-## Connect to RAPID
+RAPID Mobile brings the live [RAPID desktop](https://github.com/duserzym/RAPID) paleomagnetism workflow to iPhone and iPad. Monitor the sample, step, treatment, elapsed time, and instrument status. With desktop authorization, request **Pause**, **Resume**, or **Halt**.
 
-1. Open `RAPIDCompanion.xcodeproj` in Xcode and run the universal target on an iPhone, iPad, or simulator. For a physical device, select your development team under Signing & Capabilities. The deployment target is iOS and iPadOS 17.
-2. In the desktop app built from the [companion bridge branch](https://github.com/duserzym/RAPID/tree/codex/mobile-companion), open **File → Mobile Companion → Start sharing / Show pairing key**. RAPID listens on `127.0.0.1:8765` and displays a new pairing key. The desktop operator can separately enable workflow control from the same menu.
-3. On the RAPID computer, configure a private, TLS-enabled reverse proxy with WebSocket forwarding to `http://127.0.0.1:8765`. For example, on an already configured private Tailscale network, run `tailscale serve --bg 8765` in an elevated Windows terminal, then use the HTTPS host it reports. Restrict access to the people who operate the station. [Tailscale Serve documentation](https://tailscale.com/docs/reference/tailscale-cli/serve)
-4. In the app, enter `wss://<station-host>/rapid/v1` and the desktop pairing key. Keep the app in the foreground for the live feed. Use **Demo Mode** to try the interface without a station.
+[Project website](https://duserzym.github.io/rapidmobile/) · [Setup guide](https://duserzym.github.io/rapidmobile/guide/) · [WebSocket protocol](PROTOCOL.md)
 
-Start with the desktop in **No-Comm** mode when commissioning a station. Check that desktop and mobile show the same sample, step, and workflow state. Exercise pause, resume, and halt on a simulated queue, then turn off sharing to verify that the devices lose access. Live hardware operation requires the lab’s approval and on-site validation of its operating procedures.
+## App screens
 
-The station owns workflow state and safety checks. Remote access expires when the desktop operator stops sharing, switches sessions, changes operating mode, or closes RAPID. Halt uses the desktop workflow shutdown path. Use the station’s physical emergency controls for emergencies.
+<table>
+  <tr>
+    <th>iPhone</th>
+    <th>iPad</th>
+  </tr>
+  <tr>
+    <td valign="top"><a href="docs/assets/iphone.webp"><img src="docs/assets/iphone.webp" width="255" alt="RAPID Mobile on iPhone showing a simulated measurement and workflow controls"></a></td>
+    <td valign="top"><a href="docs/assets/ipad.webp"><img src="docs/assets/ipad.webp" width="420" alt="RAPID Mobile on iPad with instrument status and workflow controls side by side"></a></td>
+  </tr>
+</table>
 
-[Version 1 WebSocket contract](PROTOCOL.md)
+Both screens were captured in the iOS simulator using the app’s **Demo Mode**.
+
+## Try the app
+
+1. Open `RAPIDCompanion.xcodeproj` in Xcode and run the **RAPIDCompanion** scheme on an iPhone or iPad with iOS or iPadOS 17 or later. Select a development team under **Signing & Capabilities** for physical devices.
+2. Select **Demo Mode** to explore the dashboard and try workflow controls with simulated data.
+3. To connect to RAPID, use the [desktop companion bridge](https://github.com/duserzym/RAPID/tree/codex/mobile-companion). On the desktop, open **File → Mobile Companion → Start sharing / Show pairing key**.
+4. Forward the desktop’s loopback bridge at `127.0.0.1:8765` through the station’s private TLS proxy. In the app, enter `wss://<station-host>/rapid/v1` and the current pairing key. Follow the [setup and verification guide](https://duserzym.github.io/rapidmobile/guide/) for the full procedure.
+
+The desktop owns workflow state and safety checks. Sharing starts read-only. Enabling **Allow remote workflow control** makes the currently valid commands available to paired devices.
+
+## Documentation and builds
+
+The public website is published from [`docs/`](docs/) by the [GitHub Pages workflow](.github/workflows/pages.yml). The [iPhone and iPad build](.github/workflows/ios-build.yml) verifies the universal target. Run it with the screenshots option to capture the current Demo Mode dashboard for both device sizes.

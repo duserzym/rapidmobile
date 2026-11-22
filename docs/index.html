@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="RAPID Mobile brings live paleomagnetism workflow status and desktop-authorized controls to iPhone and iPad.">
+  <meta name="theme-color" content="#101c2c">
+  <title>RAPID Mobile</title>
+  <link rel="icon" type="image/png" href="assets/app-icon.png">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header">
+    <div class="wrap nav">
+      <a class="brand" href="./"><img src="assets/app-icon.png" width="36" height="36" alt="">RAPID Mobile</a>
+      <nav aria-label="Main navigation">
+        <a href="#screens">App screens</a>
+        <a href="guide/">Setup guide</a>
+        <a href="https://github.com/duserzym/rapidmobile">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="intro">
+          <img class="app-icon" src="assets/app-icon.png" width="82" height="82" alt="RAPID instrument app icon">
+          <h1>RAPID<br><span>Mobile</span></h1>
+          <p>Follow a RAPID paleomagnetism run from your iPhone or iPad. See the current sample, treatment, and instrument status as the desktop updates.</p>
+          <div class="hero-actions">
+            <a class="button primary" href="guide/">Set up the app</a>
+            <a class="button secondary" href="#screens">See app screens</a>
+          </div>
+        </div>
+        <figure class="preview">
+          <div class="device-stage">
+            <img class="tablet" src="assets/ipad.webp" alt="iPad demo dashboard with instrument status and controls side by side">
+            <img class="phone" src="assets/iphone.webp" alt="iPhone demo dashboard showing the current sample and workflow controls">
+          </div>
+          <figcaption>iPhone and iPad simulator captures in Demo Mode.</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="screens" class="wrap section">
+      <h2>One desktop workflow. Two layouts.</h2>
+      <div class="feature-grid">
+        <article>
+          <h3>Live run details</h3>
+          <p>See the active workflow phase, sample, step, treatment, and elapsed time. RAPID also reports the latest instrument health from the desktop dashboard.</p>
+        </article>
+        <article>
+          <h3>Desktop-authorized controls</h3>
+          <p>With control enabled at the station, paired devices can request Pause, Resume, or Halt. RAPID checks the current workflow before accepting each request.</p>
+        </article>
+        <article>
+          <h3>Demo Mode</h3>
+          <p>Explore the dashboard and try workflow controls with simulated data before pairing a device to a station.</p>
+        </article>
+      </div>
+      <div class="screen-grid">
+        <figure><a href="assets/iphone.webp"><img class="screen" src="assets/iphone.webp" alt="iPhone portrait view, showing a simulated measurement and the Pause and Halt buttons" loading="lazy"></a><figcaption>iPhone dashboard</figcaption></figure>
+        <figure><a href="assets/ipad.webp"><img class="screen" src="assets/ipad.webp" alt="iPad dashboard where workflow details span the width and instrument status and controls appear in columns" loading="lazy"></a><figcaption>iPad dashboard</figcaption></figure>
+      </div>
+    </section>
+    <section class="connection">
+      <div class="wrap section">
+        <h2>How the station stays in sync</h2>
+        <ol class="connection-flow" aria-label="Connection path from the mobile app through the private network to RAPID desktop">
+          <li><strong>iPhone or iPad</strong><span>Displays live status and sends confirmed requests</span></li>
+          <li><strong>Private TLS proxy</strong><span>Forwards the secure WebSocket connection</span></li>
+          <li><strong>RAPID desktop</strong><span>Publishes status and runs the workflow</span></li>
+        </ol>
+        <a class="button primary" href="guide/">Read the setup guide</a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer">
+    <span>RAPID Mobile</span>
+    <nav aria-label="Project links">
+      <a href="guide/">Documentation</a>
+      <a href="https://github.com/duserzym/RAPID">RAPID desktop</a>
+    </nav>
+  </footer>
+</body>
+</html>

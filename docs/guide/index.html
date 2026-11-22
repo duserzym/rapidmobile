@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Build RAPID Mobile, pair it to the RAPID desktop station, and verify live status and workflow controls.">
+  <meta name="theme-color" content="#101c2c">
+  <title>Setup guide · RAPID Mobile</title>
+  <link rel="icon" type="image/png" href="../assets/app-icon.png">
+  <link rel="stylesheet" href="../site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header">
+    <div class="wrap nav">
+      <a class="brand" href="../"><img src="../assets/app-icon.png" width="36" height="36" alt="">RAPID Mobile</a>
+      <nav aria-label="Main navigation">
+        <a href="../#screens">App screens</a>
+        <a href="./" aria-current="page">Setup guide</a>
+        <a href="https://github.com/duserzym/rapidmobile">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap guide-layout" id="main">
+    <nav class="toc" aria-label="On this page">
+      <strong>On this page</strong>
+      <a href="#build">Build and run</a>
+      <a href="#station">Prepare the station</a>
+      <a href="#pair">Pair the device</a>
+      <a href="#operate">Operate a workflow</a>
+      <a href="#verify">Verify and troubleshoot</a>
+    </nav>
+    <article class="guide">
+      <h1>Setup guide</h1>
+      <p class="lead">Start with Demo Mode or pair an iPhone or iPad to a RAPID desktop station through your lab’s private network.</p>
+      <section id="build">
+        <h2>Build and run</h2>
+        <p>With access to the <a href="https://github.com/duserzym/rapidmobile">private mobile repository</a>, open <code>RAPIDCompanion.xcodeproj</code> in Xcode. Select the <strong>RAPIDCompanion</strong> scheme and an iPhone or iPad destination running iOS or iPadOS 17 or later.</p>
+        <p>For a physical device, select your development team under <strong>Signing &amp; Capabilities</strong>. Run the app and choose <strong>Demo Mode</strong> to explore it before connecting to a station.</p>
+      </section>
+      <section id="station">
+        <h2>Prepare the station</h2>
+        <ol>
+          <li>Run RAPID desktop with the <a href="https://github.com/duserzym/RAPID/tree/codex/mobile-companion">companion bridge</a> and switch to <strong>No-Comm</strong> for the initial check.</li>
+          <li>Choose <strong>File → Mobile Companion → Start sharing / Show pairing key</strong>. The desktop listens on <code>127.0.0.1:8765</code> and displays a new pairing key. Keep the key within the operator team.</li>
+          <li>Configure your private, TLS-enabled reverse proxy to forward WebSocket requests at <code>/rapid/v1</code> to <code>http://127.0.0.1:8765</code> on the station. The certificate must be trusted by the device.</li>
+        </ol>
+        <p>On an existing private Tailscale network, one option is Tailscale Serve. Run the following on the desktop in an elevated Windows terminal and use the host it reports. <a href="https://tailscale.com/docs/reference/tailscale-cli/serve">Tailscale Serve documentation</a></p>
+        <pre><code>tailscale serve --bg 8765</code></pre>
+      </section>
+      <section id="pair">
+        <h2>Pair the device</h2>
+        <ol>
+          <li>Join the station’s private network on your iPhone or iPad.</li>
+          <li>Open <strong>Connect Station</strong> and enter the secure station endpoint and the desktop’s current pairing key.</li>
+          <li>Tap <strong>Connect</strong> and look for <strong>Live</strong>, the station title, and the latest workflow snapshot. Allow local network access if iOS or iPadOS prompts for it.</li>
+        </ol>
+        <pre><code>wss://&lt;station-host&gt;/rapid/v1</code></pre>
+        <p>Leave the app in the foreground for the live feed. Returning to the foreground reconnects with the current pairing key when the session is still available.</p>
+      </section>
+      <section id="operate">
+        <h2>Operate a workflow</h2>
+        <p>Sharing starts with monitoring enabled. When the station operator selects <strong>Allow remote workflow control</strong> in the desktop’s <strong>Mobile Companion</strong> menu, the app shows the commands available for the current run.</p>
+        <dl>
+          <dt>Pause</dt><dd>Request a pause for the active workflow.</dd>
+          <dt>Resume</dt><dd>Request continuation of the paused workflow.</dd>
+          <dt>Halt</dt><dd>Request the desktop’s orderly workflow halt. Follow subsequent status for cleanup and the terminal state.</dd>
+        </dl>
+        <p>Review the workflow and confirm the request in the app. If the workflow has changed, check the refreshed state before trying again. Use <strong>Stop sharing</strong> on the desktop to revoke connected devices and retire the key. For emergencies, use the station’s physical emergency controls.</p>
+        <p>During finalization, follow the phase reported by the desktop. <strong>Returning</strong> indicates that RAPID is returning the station to its safe state. <strong>Saving</strong> indicates measurement data is being written. If the app shows <strong>Error</strong>, check the desktop for the recovery status.</p>
+      </section>
+      <section id="verify">
+        <h2>Verify and troubleshoot</h2>
+        <ul>
+          <li><strong>Compare the two screens.</strong> In No-Comm, start a simulated desktop queue and compare the phase, sample, and step on both devices.</li>
+          <li><strong>Exercise the controls.</strong> Enable control on the desktop, then pause, resume, and halt the simulated queue from the mobile app. Stop sharing and confirm the app loses live access.</li>
+          <li><strong>Connection stays offline.</strong> Check the secure address, certificate, private network, current key, and WebSocket forwarding to the desktop bridge.</li>
+          <li><strong>Commands are unavailable.</strong> Check whether the desktop allows control and whether the workflow is active or waiting for a local operator action.</li>
+          <li><strong>A command times out.</strong> Check the current station state before sending another request. The desktop may already be handling the first one.</li>
+        </ul>
+        <p>See the <a href="https://github.com/duserzym/rapidmobile/blob/main/PROTOCOL.md">WebSocket contract</a> for message formats and revision handling.</p>
+      </section>
+    </article>
+  </main>
+  <footer class="wrap footer">
+    <span>RAPID Mobile</span>
+    <nav aria-label="Project links">
+      <a href="../">Home</a>
+      <a href="https://github.com/duserzym/RAPID">RAPID desktop</a>
+    </nav>
+  </footer>
+</body>
+</html>

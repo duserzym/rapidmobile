@@ -145,6 +145,11 @@ struct StationDashboard: View {
                 .font(.system(.largeTitle, design: .rounded, weight: .semibold))
                 .foregroundStyle(phaseColor(snapshot.phase))
                 .accessibilityIdentifier("workflowPhase")
+            if let detail = phaseDetail(snapshot.phase) {
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
             Divider()
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 12) {
                 valueRow("Sample", snapshot.sample)
@@ -254,6 +259,15 @@ struct StationDashboard: View {
         case "error", "halted", "paused": .orange
         case "idle": .primary
         default: mint
+        }
+    }
+
+    private func phaseDetail(_ phase: String) -> String? {
+        switch phase {
+        case "returning": "RAPID is returning the station to its safe state."
+        case "saving": "RAPID is writing the measurement record."
+        case "error": "Check the RAPID desktop for the error and recovery status."
+        default: nil
         }
     }
 }
