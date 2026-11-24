@@ -25,7 +25,7 @@ Both screens were captured in the iOS simulator using the app’s **Demo Mode**.
 
 1. Open `RAPIDCompanion.xcodeproj` in Xcode and run the **RAPIDCompanion** scheme on an iPhone or iPad with iOS or iPadOS 17 or later. Select a development team under **Signing & Capabilities** for physical devices.
 2. Select **Demo Mode** to explore the dashboard and try workflow controls with simulated data.
-3. To connect to RAPID, use the [desktop companion bridge](https://github.com/duserzym/RAPID/tree/codex/mobile-companion). On the desktop, open **File → Mobile Companion → Start sharing / Show pairing key**.
+3. To connect to RAPID, use the [desktop companion bridge](https://github.com/duserzym/RAPID). On the desktop, open **File → Mobile Companion → Start sharing / Show pairing key**.
 4. Forward the desktop’s loopback bridge at `127.0.0.1:8765` through the station’s private TLS proxy. In the app, enter `wss://<station-host>/rapid/v1` and the current pairing key. Follow the [setup and verification guide](https://duserzym.github.io/rapidmobile/guide/) for the full procedure.
 
 The desktop owns workflow state and safety checks. Sharing starts read-only. Enabling **Allow remote workflow control** makes the currently valid commands available to paired devices.

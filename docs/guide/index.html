@@ -41,7 +41,7 @@
       <section id="station">
         <h2>Prepare the station</h2>
         <ol>
-          <li>Run RAPID desktop with the <a href="https://github.com/duserzym/RAPID/tree/codex/mobile-companion">companion bridge</a> and switch to <strong>No-Comm</strong> for the initial check.</li>
+          <li>Run RAPID desktop with the <a href="https://github.com/duserzym/RAPID">companion bridge</a> and switch to <strong>No-Comm</strong> for the initial check.</li>
           <li>Choose <strong>File → Mobile Companion → Start sharing / Show pairing key</strong>. The desktop listens on <code>127.0.0.1:8765</code> and displays a new pairing key. Keep the key within the operator team.</li>
           <li>Configure your private, TLS-enabled reverse proxy to forward WebSocket requests at <code>/rapid/v1</code> to <code>http://127.0.0.1:8765</code> on the station. The certificate must be trusted by the device.</li>
         </ol>
