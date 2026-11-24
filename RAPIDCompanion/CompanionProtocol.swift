@@ -35,6 +35,33 @@ struct StationSnapshot: Decodable {
     let diagnostics: [Instrument]
 }
 
+extension StationSnapshot {
+    private enum CodingKeys: String, CodingKey {
+        case revision, station, mode, phase, sample, step, treatment, elapsed
+        case controlEnabled, allowedCommands, diagnostics
+    }
+
+    /// Commands this app does not know are dropped instead of rejecting the whole
+    /// snapshot, so a newer desktop can offer additional actions to newer clients.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            revision: try values.decode(Int.self, forKey: .revision),
+            station: try values.decode(String.self, forKey: .station),
+            mode: try values.decode(String.self, forKey: .mode),
+            phase: try values.decode(String.self, forKey: .phase),
+            sample: try values.decode(String.self, forKey: .sample),
+            step: try values.decode(String.self, forKey: .step),
+            treatment: try values.decode(String.self, forKey: .treatment),
+            elapsed: try values.decode(String.self, forKey: .elapsed),
+            controlEnabled: try values.decode(Bool.self, forKey: .controlEnabled),
+            allowedCommands: try values.decode([String].self, forKey: .allowedCommands)
+                .compactMap(WorkflowCommand.init(rawValue:)),
+            diagnostics: try values.decode([Instrument].self, forKey: .diagnostics)
+        )
+    }
+}
+
 struct ClientMessage: Encodable {
     let v = 1
     let type: String

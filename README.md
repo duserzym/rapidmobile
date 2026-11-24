@@ -33,3 +33,5 @@ The desktop owns workflow state and safety checks. Sharing starts read-only. Ena
 ## Documentation and builds
 
 The public website is published from [`docs/`](docs/) by the [GitHub Pages workflow](.github/workflows/pages.yml). The [iPhone and iPad build](.github/workflows/ios-build.yml) verifies the universal target. Run it with the screenshots option to capture the current Demo Mode dashboard for both device sizes.
+
+The same workflow also runs `swift test`, which decodes messages recorded from the real desktop bridge (`Tests/RapidCompanionCoreTests/Fixtures`) and exercises the session's revision rules. Re-record the fixtures after a desktop protocol change with `tools/export_companion_fixtures.py <fixtures-dir>` in the RAPID repository.
