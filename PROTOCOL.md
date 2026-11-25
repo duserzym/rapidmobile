@@ -18,6 +18,8 @@ The desktop sends `{"v":1,"type":"snapshot","snapshot":{…}}` after authenticat
 | `allowed_commands` | string array | Commands currently valid for this workflow |
 | `diagnostics` | object array | Objects with string `name` and `state` |
 
+Clients ignore snapshot fields and `allowed_commands` entries they do not recognize, so the desktop can add optional information or new actions without a protocol version change. A different `v`, an unknown message `type`, or a missing or mistyped required field is incompatible.
+
 Send `{"v":1,"type":"command","id":"<UUID>","action":"pause","revision":42}` to request an action on the workflow shown at that revision. Actions are `pause`, `resume`, and `halt`. The desktop rechecks the action, authorization, workflow state, and revision immediately before dispatching its existing workflow handler. Accepted commands advance the revision before dispatch, so retransmitting the same request cannot execute it again. Elapsed time and diagnostic refreshes do not change the command revision.
 
 The desktop replies to the requester with `{"v":1,"type":"ack","id":"<UUID>","accepted":true,"message":"Pause requested.","snapshot":{…}}`. Acceptance means the desktop accepted the workflow request. Physical completion and cleanup are reflected in subsequent snapshots. After a timeout or reconnect, wait for a fresh snapshot and review workflow state before issuing a new command.

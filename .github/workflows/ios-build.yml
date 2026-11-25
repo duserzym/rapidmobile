@@ -7,6 +7,16 @@ on:
       - 'RAPIDCompanion/**'
       - 'RAPIDCompanion.xcodeproj/**'
       - 'RapidCompanion.xcconfig'
+      - 'Package.swift'
+      - 'Tests/**'
+      - '.github/workflows/ios-build.yml'
+  pull_request:
+    paths:
+      - 'RAPIDCompanion/**'
+      - 'RAPIDCompanion.xcodeproj/**'
+      - 'RapidCompanion.xcconfig'
+      - 'Package.swift'
+      - 'Tests/**'
       - '.github/workflows/ios-build.yml'
   workflow_dispatch:
     inputs:
@@ -19,6 +29,17 @@ permissions:
   contents: read
 
 jobs:
+  protocol:
+    name: Desktop protocol contract
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode recorded desktop messages and exercise the session
+        run: |
+          swift --version
+          swift test --parallel
+
   simulator:
     runs-on: macos-15
     timeout-minutes: 10

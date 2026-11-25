@@ -1,0 +1,167 @@
+import XCTest
+@testable import RapidCompanionCore
+
+/// Fixtures are verbatim messages from the RAPID desktop bridge, recorded with
+/// `tools/export_companion_fixtures.py` in the RAPID repository.
+final class ProtocolContractTests: XCTestCase {
+    private func fixture(_ name: String) throws -> Data {
+        let url = try XCTUnwrap(
+            Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"),
+            "Missing fixture \(name).json"
+        )
+        return try Data(contentsOf: url)
+    }
+
+    private func replacing(_ data: Data, _ old: String, with new: String) throws -> Data {
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(text.contains(old), "Fixture no longer contains \(old)")
+        return Data(text.replacingOccurrences(of: old, with: new).utf8)
+    }
+
+    private func assertIncompatible(_ data: Data, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertThrowsError(try StationMessage.decode(data), file: file, line: line) { error in
+            if case SessionError.incompatible = error { return }
+            if error is DecodingError { return }
+            XCTFail("Unexpected error \(error)", file: file, line: line)
+        }
+    }
+
+    func testReadOnlySnapshotFromDesktop() throws {
+        let message = try StationMessage.decode(fixture("snapshot-read-only"))
+        XCTAssertEqual(message.type, .snapshot)
+        XCTAssertNil(message.id)
+        let snapshot = message.snapshot
+        XCTAssertEqual(snapshot.revision, 1)
+        XCTAssertEqual(snapshot.station, "IRM RAPID")
+        XCTAssertEqual(snapshot.mode, "hardware")
+        XCTAssertEqual(snapshot.phase, "measuring")
+        XCTAssertEqual(snapshot.sample, "BC-12A")
+        XCTAssertEqual(snapshot.treatment, "AF 20 mT")
+        XCTAssertEqual(snapshot.elapsed, "00:01:23")
+        XCTAssertFalse(snapshot.controlEnabled)
+        XCTAssertEqual(snapshot.allowedCommands, [])
+        XCTAssertEqual(snapshot.diagnostics.map(\.name), ["SQUID", "Vacuum", "AF Demag", "DC Motors"])
+        XCTAssertEqual(snapshot.diagnostics.map(\.state), ["connected", "connected", "fault", "disconnected"])
+    }
+
+    func testControlSnapshotOffersDesktopCommands() throws {
+        let snapshot = try StationMessage.decode(fixture("snapshot-control")).snapshot
+        XCTAssertTrue(snapshot.controlEnabled)
+        XCTAssertEqual(snapshot.allowedCommands, [.pause, .halt])
+        XCTAssertEqual(snapshot.revision, 2)
+    }
+
+    func testAcceptedAndRejectedAcknowledgments() throws {
+        let accepted = try StationMessage.decode(fixture("ack-accepted"))
+        XCTAssertEqual(accepted.type, .ack)
+        XCTAssertNotNil(accepted.id)
+        XCTAssertEqual(accepted.accepted, true)
+        XCTAssertEqual(accepted.message, "Pause requested.")
+        XCTAssertEqual(accepted.snapshot.phase, "paused")
+        XCTAssertEqual(accepted.snapshot.allowedCommands, [.resume, .halt])
+
+        let stale = try StationMessage.decode(fixture("ack-stale-revision"))
+        XCTAssertEqual(stale.accepted, false)
+        XCTAssertEqual(stale.message, "Workflow changed. Review current status and try again.")
+        XCTAssertGreaterThanOrEqual(stale.snapshot.revision, accepted.snapshot.revision)
+    }
+
+    func testUnknownCommandsAndFieldsFromNewerDesktopAreIgnored() throws {
+        var data = try replacing(fixture("snapshot-control"), #""allowed_commands":["pause","halt"]"#,
+                                 with: #""allowed_commands":["pause","recalibrate","halt"]"#)
+        data = try replacing(data, #""revision":2"#, with: #""revision":2,"queue_eta":"00:40:00""#)
+        let snapshot = try StationMessage.decode(data).snapshot
+        XCTAssertEqual(snapshot.allowedCommands, [.pause, .halt])
+    }
+
+    func testIncompatibleMessagesAreRejected() throws {
+        assertIncompatible(try replacing(fixture("snapshot-control"), #""v":1"#, with: #""v":2"#))
+        assertIncompatible(try replacing(fixture("ack-accepted"), #","message":"Pause requested.""#, with: ""))
+        assertIncompatible(try replacing(fixture("ack-accepted"), #""accepted":true,"#, with: ""))
+        assertIncompatible(try replacing(fixture("snapshot-control"), #""type":"snapshot""#, with: #""type":"telemetry""#))
+        assertIncompatible(try replacing(fixture("snapshot-control"), #""revision":2"#, with: #""revision":"2""#))
+    }
+
+    func testClientMessagesMatchDesktopExpectations() throws {
+        let hello = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(ClientMessage(type: "hello", token: "pairing-key"))
+        ) as? [String: Any]
+        XCTAssertEqual(hello?["v"] as? Int, 1)
+        XCTAssertEqual(hello?["type"] as? String, "hello")
+        XCTAssertEqual(hello?["token"] as? String, "pairing-key")
+        XCTAssertNil(hello?["id"])
+        XCTAssertNil(hello?["action"])
+
+        let id = UUID()
+        let command = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(ClientMessage(type: "command", id: id, action: .halt, revision: 7))
+        ) as? [String: Any]
+        XCTAssertEqual(command?["type"] as? String, "command")
+        XCTAssertEqual(command?["id"] as? String, id.uuidString)
+        XCTAssertEqual(command?["action"] as? String, "halt")
+        XCTAssertEqual(command?["revision"] as? Int, 7)
+    }
+}
+
+final class StationEndpointTests: XCTestCase {
+    func testSecureStationAddressesAreNormalized() throws {
+        XCTAssertEqual(try stationEndpoint("wss://station.example.org").absoluteString,
+                       "wss://station.example.org/rapid/v1")
+        let trimmed = try stationEndpoint("  WSS://station.example.org:8443/rapid/v1\n")
+        XCTAssertEqual(trimmed.host, "station.example.org")
+        XCTAssertEqual(trimmed.port, 8443)
+        XCTAssertEqual(trimmed.path, "/rapid/v1")
+        XCTAssertEqual(try stationEndpoint("wss://station.example.org/").path, "/rapid/v1")
+    }
+
+    func testUnsafeOrAmbiguousAddressesAreRefused() {
+        for address in [
+            "", "station.example.org", "ws://station.example.org/rapid/v1",
+            "https://station.example.org/rapid/v1", "wss:///rapid/v1",
+            "wss://user:secret@station.example.org/rapid/v1", "wss://station.example.org/rapid/v1?key=1",
+            "wss://station.example.org/rapid/v1#frag", "wss://station.example.org/other",
+            "wss://station.example.org:0/rapid/v1",
+        ] {
+            XCTAssertThrowsError(try stationEndpoint(address), "Accepted \(address)")
+        }
+    }
+}
+
+@MainActor
+final class DemoSessionTests: XCTestCase {
+    func testDemoCommandsFollowRevisionRules() throws {
+        let session = CompanionSession()
+        session.startDemo()
+        XCTAssertEqual(session.link, .demo)
+        let start = try XCTUnwrap(session.snapshot)
+        XCTAssertEqual(start.phase, "measuring")
+        XCTAssertEqual(start.allowedCommands, [.pause, .halt])
+
+        session.request(.pause, at: start.revision)
+        let paused = try XCTUnwrap(session.snapshot)
+        XCTAssertEqual(paused.phase, "paused")
+        XCTAssertEqual(paused.revision, start.revision + 1)
+        XCTAssertEqual(paused.allowedCommands, [.resume, .halt])
+
+        session.request(.halt, at: start.revision)
+        XCTAssertEqual(session.snapshot?.phase, "paused", "A stale revision must not act")
+        XCTAssertEqual(session.notice?.isError, true)
+
+        session.request(.halt, at: paused.revision)
+        XCTAssertEqual(session.snapshot?.phase, "halted")
+        XCTAssertEqual(session.snapshot?.allowedCommands, [])
+    }
+
+    func testDemoClockOnlyAdvancesWhileMeasuring() throws {
+        let session = CompanionSession()
+        session.startDemo()
+        let before = try XCTUnwrap(session.snapshot?.elapsed)
+        session.tickDemo()
+        XCTAssertNotEqual(session.snapshot?.elapsed, before)
+
+        session.request(.pause, at: try XCTUnwrap(session.snapshot?.revision))
+        let paused = session.snapshot?.elapsed
+        session.tickDemo()
+        XCTAssertEqual(session.snapshot?.elapsed, paused)
+    }
+}
