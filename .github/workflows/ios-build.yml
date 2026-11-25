@@ -55,6 +55,8 @@ jobs:
           test -d "$APP"
           test "$(plutil -extract UIDeviceFamily.0 raw "$APP/Info.plist")" = 1
           test "$(plutil -extract UIDeviceFamily.1 raw "$APP/Info.plist")" = 2
+          test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$APP/Info.plist")" = rapid-companion
+          plutil -extract NSCameraUsageDescription raw "$APP/Info.plist"
       - name: Launch on iPhone and iPad simulators
         env:
           CAPTURE_SCREENSHOTS: ${{ inputs.screenshots || false }}
@@ -77,7 +79,8 @@ jobs:
           PY
           APP="$RUNNER_TEMP/rapid-build/Build/Products/Debug-iphonesimulator/RAPID Companion.app"
           BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")"
-          mkdir -p "$RUNNER_TEMP/rapid-screenshots"
+          mkdir -p "$RUNNER_TEMP/rapid-screenshots" "$RUNNER_TEMP/rapid-pairing"
+          PAIRING_LINK='rapid-companion://pair?v=1&url=wss%3A%2F%2Fstation.example.org%2Frapid%2Fv1&key=ci-pairing-key'
           while read -r family device; do
             echo "Launching RAPID Companion on $family"
             xcrun simctl bootstatus "$device" -b
@@ -92,8 +95,28 @@ jobs:
             else
               xcrun simctl launch "$device" "$BUNDLE_ID"
             fi
+            echo "Opening a desktop pairing link on $family"
+            xcrun simctl terminate "$device" "$BUNDLE_ID" || true
+            xcrun simctl launch "$device" "$BUNDLE_ID"
+            sleep 2
+            xcrun simctl openurl "$device" "$PAIRING_LINK"
+            sleep 3
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/rapid-pairing/$family-system-prompt.png"
+            xcrun simctl spawn "$device" launchctl list | grep -q "UIKitApplication:$BUNDLE_ID"
+            xcrun simctl terminate "$device" "$BUNDLE_ID" || true
+            xcrun simctl launch "$device" "$BUNDLE_ID" --pairing-link "$PAIRING_LINK"
+            sleep 3
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/rapid-pairing/$family-filled-form.png"
+            xcrun simctl spawn "$device" launchctl list | grep -q "UIKitApplication:$BUNDLE_ID"
             xcrun simctl shutdown "$device"
           done < "$RUNNER_TEMP/rapid-selected-simulators"
+      - name: Upload pairing link screens
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapidmobile-pairing
+          path: ${{ runner.temp }}/rapid-pairing/*.png
+          if-no-files-found: error
+          retention-days: 5
       - name: Upload simulator screenshots
         if: inputs.screenshots
         uses: actions/upload-artifact@v4

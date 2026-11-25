@@ -24,4 +24,10 @@ Send `{"v":1,"type":"command","id":"<UUID>","action":"pause","revision":42}` to 
 
 The desktop replies to the requester with `{"v":1,"type":"ack","id":"<UUID>","accepted":true,"message":"Pause requested.","snapshot":{…}}`. Acceptance means the desktop accepted the workflow request. Physical completion and cleanup are reflected in subsequent snapshots. After a timeout or reconnect, wait for a fresh snapshot and review workflow state before issuing a new command.
 
+## Pairing link
+
+The desktop’s pairing window shows a QR code for `rapid-companion://pair?v=1&url=<percent-encoded wss address>&key=<pairing key>`. The app registers the `rapid-companion` scheme, so the system camera can open it. `v`, `url` and `key` must each appear once. `url` follows the same rules as a typed address. `key` is 1–256 printable ASCII characters without spaces. Apps ignore other parameters. A link only fills in the connection form; the person holding the device still confirms **Connect**. The key in the code is a secret for the current sharing session and is retired when sharing stops.
+
+## Workflow phases
+
 Display the desktop’s reported phase throughout cleanup and publication. The appearance of `returning` means the desktop has entered its safe-return phase. `saving` means it is writing measurement data. Wait for the desktop to report `complete` before displaying a completed workflow.
