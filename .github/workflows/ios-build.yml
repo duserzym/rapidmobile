@@ -101,7 +101,12 @@ jobs:
             sleep 2
             xcrun simctl openurl "$device" "$PAIRING_LINK"
             sleep 3
-            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/rapid-pairing/$family.png"
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/rapid-pairing/$family-system-prompt.png"
+            xcrun simctl spawn "$device" launchctl list | grep -q "UIKitApplication:$BUNDLE_ID"
+            xcrun simctl terminate "$device" "$BUNDLE_ID" || true
+            xcrun simctl launch "$device" "$BUNDLE_ID" --pairing-link "$PAIRING_LINK"
+            sleep 3
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/rapid-pairing/$family-filled-form.png"
             xcrun simctl spawn "$device" launchctl list | grep -q "UIKitApplication:$BUNDLE_ID"
             xcrun simctl shutdown "$device"
           done < "$RUNNER_TEMP/rapid-selected-simulators"

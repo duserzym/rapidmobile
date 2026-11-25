@@ -91,8 +91,14 @@ struct StationDashboard: View {
         }
         #if DEBUG
         .task {
-            if ProcessInfo.processInfo.arguments.contains("--demo-screenshot"), session.link == .offline {
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("--demo-screenshot"), session.link == .offline {
                 session.startDemo()
+            }
+            // CI cannot tap the system's "Open in RAPID?" prompt, so it hands the link over directly.
+            if let index = arguments.firstIndex(of: "--pairing-link"), index + 1 < arguments.count,
+               let url = URL(string: arguments[index + 1]) {
+                openPairingLink(url)
             }
         }
         #endif
