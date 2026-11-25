@@ -98,12 +98,13 @@ struct StationMessage: Decodable {
 }
 
 enum SessionError: LocalizedError {
-    case invalidEndpoint, incompatible
+    case invalidEndpoint, incompatible, invalidPairingCode
 
     var errorDescription: String? {
         switch self {
         case .invalidEndpoint: "Enter a secure station URL such as wss://station.example.org/rapid/v1."
         case .incompatible: "This station returned an incompatible RAPID protocol message."
+        case .invalidPairingCode: "This is not a current RAPID pairing code. Show the code from File → Mobile Companion on the desktop."
         }
     }
 }
@@ -122,4 +123,47 @@ func stationEndpoint(_ address: String) throws -> URL {
     components.path = "/rapid/v1"
     guard let url = components.url else { throw SessionError.invalidEndpoint }
     return url
+}
+
+/// The station address and pairing key carried by the desktop's QR code:
+/// `rapid-companion://pair?v=1&url=<wss address>&key=<pairing key>`.
+/// A link only fills in the connection form; the operator still confirms Connect.
+struct PairingLink: Equatable {
+    static let scheme = "rapid-companion"
+
+    let endpoint: URL
+    let key: String
+
+    init(_ url: URL) throws {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == Self.scheme,
+              components.host?.lowercased() == "pair",
+              components.percentEncodedPath.isEmpty || components.percentEncodedPath == "/",
+              components.user == nil, components.password == nil, components.fragment == nil,
+              let items = components.queryItems else {
+            throw SessionError.invalidPairingCode
+        }
+        func single(_ name: String) throws -> String {
+            let values = items.filter { $0.name == name }
+            guard values.count == 1, let value = values[0].value, !value.isEmpty else {
+                throw SessionError.invalidPairingCode
+            }
+            return value
+        }
+        guard try single("v") == "1" else { throw SessionError.invalidPairingCode }
+        let key = try single("key")
+        guard key.count <= 256, key.unicodeScalars.allSatisfy({ $0.isASCII && $0.value > 32 && $0.value < 127 }) else {
+            throw SessionError.invalidPairingCode
+        }
+        guard let endpoint = try? stationEndpoint(try single("url")) else { throw SessionError.invalidPairingCode }
+        self.endpoint = endpoint
+        self.key = key
+    }
+
+    init(scanned text: String) throws {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw SessionError.invalidPairingCode
+        }
+        try self.init(url)
+    }
 }

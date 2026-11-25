@@ -127,6 +127,54 @@ final class StationEndpointTests: XCTestCase {
     }
 }
 
+final class PairingLinkTests: XCTestCase {
+    private func desktopLink() throws -> String {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "pairing-link", withExtension: "txt",
+                                                  subdirectory: "Fixtures"))
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    func testDesktopQRCodeFillsAddressAndKey() throws {
+        let link = try PairingLink(scanned: desktopLink())
+        XCTAssertEqual(link.endpoint.absoluteString, "wss://rapid-station.example.org:8443/rapid/v1")
+        XCTAssertEqual(link.key.count, 32)
+        XCTAssertTrue(link.key.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" })
+        let opened = try PairingLink(try XCTUnwrap(URL(string: desktopLink().trimmingCharacters(in: .newlines))))
+        XCTAssertEqual(opened, link)
+    }
+
+    func testOtherCodesAndUnsafeLinksAreRefused() throws {
+        let good = try desktopLink().trimmingCharacters(in: .whitespacesAndNewlines)
+        let station = "wss%3A%2F%2Fstation.example.org%2Frapid%2Fv1"
+        for text in [
+            "", "https://example.org", "hello world",
+            good.replacingOccurrences(of: "rapid-companion://", with: "rapid://"),
+            good.replacingOccurrences(of: "://pair?", with: "://connect?"),
+            good.replacingOccurrences(of: "v=1", with: "v=2"),
+            "rapid-companion://pair?v=1&url=\(station)",
+            "rapid-companion://pair?v=1&url=\(station)&key=",
+            "rapid-companion://pair?v=1&url=\(station)&key=a&key=b",
+            "rapid-companion://pair?v=1&url=ws%3A%2F%2Fstation.example.org&key=abc",
+            "rapid-companion://pair?v=1&url=wss%3A%2F%2Fuser%40station.example.org&key=abc",
+            "rapid-companion://pair?v=1&url=\(station)&key=has%20space",
+            "rapid-companion://pair?v=1&url=\(station)&key=abc#fragment",
+            "rapid-companion://pair?v=1&url=\(station)&key=\(String(repeating: "k", count: 257))",
+        ] {
+            XCTAssertThrowsError(try PairingLink(scanned: text), "Accepted \(text)") { error in
+                guard case SessionError.invalidPairingCode = error else {
+                    return XCTFail("Unexpected error \(error) for \(text)")
+                }
+            }
+        }
+    }
+
+    func testNewerDesktopsMayAddLinkParameters() throws {
+        let link = try PairingLink(scanned: "rapid-companion://pair?v=1&url=wss%3A%2F%2Fstation.example.org&key=abc&label=IRM")
+        XCTAssertEqual(link.endpoint.absoluteString, "wss://station.example.org/rapid/v1")
+        XCTAssertEqual(link.key, "abc")
+    }
+}
+
 @MainActor
 final class DemoSessionTests: XCTestCase {
     func testDemoCommandsFollowRevisionRules() throws {

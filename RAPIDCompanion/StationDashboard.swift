@@ -1,4 +1,6 @@
+import AVFoundation
 import SwiftUI
+import VisionKit
 
 struct StationDashboard: View {
     private struct Confirmation {
@@ -14,6 +16,8 @@ struct StationDashboard: View {
     @State private var confirming = false
     @State private var confirmation: Confirmation?
     @AppStorage("stationAddress") private var stationAddress = ""
+    @State private var pairingKey = ""
+    @State private var pairingIssue: String?
 
     private let ink = Color(red: 0.06, green: 0.10, blue: 0.17)
     private let mint = Color(red: 0.45, green: 0.95, blue: 0.72)
@@ -61,7 +65,10 @@ struct StationDashboard: View {
                 }
             }
             .sheet(isPresented: $showingConnection) {
-                ConnectionSheet(session: session, address: $stationAddress)
+                ConnectionSheet(
+                    session: session, address: $stationAddress,
+                    pairingKey: $pairingKey, pairingIssue: $pairingIssue
+                )
             }
             .confirmationDialog(
                 confirmation.map { "\($0.action.title) workflow?" } ?? "Confirm workflow command",
@@ -77,6 +84,7 @@ struct StationDashboard: View {
                     : "This will request \(request.action.rawValue) for the current workflow.")
             }
         }
+        .onOpenURL { url in openPairingLink(url) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { session.suspendForBackground() }
             if phase == .active { session.resumeForeground() }
@@ -95,6 +103,19 @@ struct StationDashboard: View {
                 session.tickDemo()
             }
         }
+    }
+
+    /// A pairing link from the Camera app only fills in the form; Connect stays explicit.
+    private func openPairingLink(_ url: URL) {
+        do {
+            let link = try PairingLink(url)
+            stationAddress = link.endpoint.absoluteString
+            pairingKey = link.key
+            pairingIssue = nil
+        } catch {
+            pairingIssue = error.localizedDescription
+        }
+        showingConnection = true
     }
 
     private var masthead: some View {
@@ -276,11 +297,27 @@ private struct ConnectionSheet: View {
     @Environment(\.dismiss) private var dismiss
     let session: CompanionSession
     @Binding var address: String
-    @State private var pairingKey = ""
+    @Binding var pairingKey: String
+    @Binding var pairingIssue: String?
+    @State private var scanning = false
+    @State private var cameraIssue: String?
 
     var body: some View {
         NavigationStack {
             Form {
+                if PairingScanner.isSupported {
+                    Section {
+                        Button {
+                            Task { await scanPairingCode() }
+                        } label: {
+                            Label("Scan Pairing Code", systemImage: "qrcode.viewfinder")
+                        }
+                        .accessibilityIdentifier("scanPairingCode")
+                        if let cameraIssue {
+                            Text(cameraIssue).foregroundStyle(.orange)
+                        }
+                    }
+                }
                 Section {
                     TextField("wss://station.example.org/rapid/v1", text: $address)
                         .textContentType(.URL)
@@ -294,19 +331,23 @@ private struct ConnectionSheet: View {
                 } header: {
                     Text("Station")
                 } footer: {
-                    Text("Find the pairing key in File → Mobile Companion on the RAPID desktop.")
+                    Text("Scan the code or copy the key from File → Mobile Companion → Start sharing / Pair device on the RAPID desktop.")
                 }
                 Section {
                     if session.link == .connecting {
                         ProgressView("Connecting")
                     } else {
-                        Button("Connect") { session.connect(address: address, token: pairingKey) }
+                        Button("Connect") {
+                            pairingIssue = nil
+                            session.connect(address: address, token: pairingKey)
+                        }
+                        .accessibilityIdentifier("connectStation")
                             .disabled(address.isEmpty || pairingKey.isEmpty)
                     }
                     if session.link != .offline {
                         Button("Disconnect", role: .destructive) { session.disconnect() }
                     }
-                    if let issue = session.issue {
+                    if let issue = pairingIssue ?? session.issue {
                         Text(issue).foregroundStyle(.orange)
                     }
                     Button("Demo Mode") {
@@ -326,6 +367,129 @@ private struct ConnectionSheet: View {
                 if link == .live {
                     pairingKey = ""
                     dismiss()
+                }
+            }
+            .fullScreenCover(isPresented: $scanning) {
+                PairingScannerScreen { link in
+                    address = link.endpoint.absoluteString
+                    pairingKey = link.key
+                    pairingIssue = nil
+                    scanning = false
+                }
+            }
+        }
+    }
+
+    private func scanPairingCode() async {
+        cameraIssue = nil
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            scanning = true
+        case .notDetermined:
+            if await AVCaptureDevice.requestAccess(for: .video) {
+                scanning = true
+            } else {
+                cameraIssue = "Camera access is off. Enter the address and pairing key instead."
+            }
+        default:
+            cameraIssue = "Allow camera access for RAPID in Settings to scan pairing codes, or enter the address and key."
+        }
+    }
+}
+
+private struct PairingScannerScreen: View {
+    @Environment(\.dismiss) private var dismiss
+    let onLink: (PairingLink) -> Void
+    @State private var hint = "Point the camera at the pairing code on the RAPID desktop."
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if DataScannerViewController.isAvailable {
+                    PairingScanner { text in
+                        do {
+                            onLink(try PairingLink(scanned: text))
+                            return true
+                        } catch {
+                            hint = error.localizedDescription
+                            return false
+                        }
+                    }
+                    .ignoresSafeArea()
+                } else {
+                    ContentUnavailableView(
+                        "Camera unavailable", systemImage: "camera",
+                        description: Text("Enter the station address and pairing key instead.")
+                    )
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                Text(hint)
+                    .font(.callout)
+                    .multilineTextAlignment(.center)
+                    .padding()
+                    .frame(maxWidth: .infinity)
+                    .background(.ultraThinMaterial)
+            }
+            .navigationTitle("Scan Pairing Code")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+/// VisionKit QR scanner. `onCode` returns true once a code is accepted, which stops scanning.
+private struct PairingScanner: UIViewControllerRepresentable {
+    @MainActor static var isSupported: Bool { DataScannerViewController.isSupported }
+
+    let onCode: (String) -> Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator(onCode: onCode) }
+
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let scanner = DataScannerViewController(
+            recognizedDataTypes: [.barcode(symbologies: [.qr])],
+            qualityLevel: .balanced,
+            recognizesMultipleItems: false,
+            isHighFrameRateTrackingEnabled: false,
+            isHighlightingEnabled: true
+        )
+        scanner.delegate = context.coordinator
+        return scanner
+    }
+
+    func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
+        context.coordinator.onCode = onCode
+        if !scanner.isScanning, !context.coordinator.accepted {
+            try? scanner.startScanning()
+        }
+    }
+
+    static func dismantleUIViewController(_ scanner: DataScannerViewController, coordinator: Coordinator) {
+        scanner.stopScanning()
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        var onCode: (String) -> Bool
+        var accepted = false
+
+        init(onCode: @escaping (String) -> Bool) {
+            self.onCode = onCode
+        }
+
+        func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem],
+                         allItems: [RecognizedItem]) {
+            guard !accepted else { return }
+            for item in addedItems {
+                if case .barcode(let code) = item, let text = code.payloadStringValue, onCode(text) {
+                    accepted = true
+                    dataScanner.stopScanning()
+                    return
                 }
             }
         }

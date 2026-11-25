@@ -13,7 +13,7 @@ let package = Package(
         .target(
             name: "RapidCompanionCore",
             path: "RAPIDCompanion",
-            exclude: ["Assets.xcassets", "RapidCompanionApp.swift", "StationDashboard.swift"]
+            exclude: ["Assets.xcassets", "Info.plist", "RapidCompanionApp.swift", "StationDashboard.swift"]
         ),
         .testTarget(
             name: "RapidCompanionCoreTests",
