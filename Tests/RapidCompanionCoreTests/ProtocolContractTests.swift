@@ -42,6 +42,8 @@ final class ProtocolContractTests: XCTestCase {
         XCTAssertEqual(snapshot.allowedCommands, [])
         XCTAssertEqual(snapshot.diagnostics.map(\.name), ["SQUID", "Vacuum", "AF Demag", "DC Motors"])
         XCTAssertEqual(snapshot.diagnostics.map(\.state), ["connected", "connected", "fault", "disconnected"])
+        XCTAssertNil(snapshot.sourceCup)
+        XCTAssertNil(snapshot.instrument)
     }
 
     func testControlSnapshotOffersDesktopCommands() throws {
@@ -72,6 +74,31 @@ final class ProtocolContractTests: XCTestCase {
         data = try replacing(data, #""revision":2"#, with: #""revision":2,"queue_eta":"00:40:00""#)
         let snapshot = try StationMessage.decode(data).snapshot
         XCTAssertEqual(snapshot.allowedCommands, [.pause, .halt])
+    }
+
+    func testInstrumentAndCalibrationSnapshotsFromDesktop() throws {
+        let snapshot = try StationMessage.decode(fixture("snapshot-instrument")).snapshot
+        XCTAssertEqual(snapshot.sourceCup, SourceCup(number: 12, specimen: "BC-12A"))
+        let telemetry = try XCTUnwrap(snapshot.instrument)
+        XCTAssertEqual(telemetry.motion.liftFraction, 0.88)
+        XCTAssertEqual(telemetry.motion.trayXy, [0.2, -0.3])
+        XCTAssertEqual(telemetry.squid?.volts, [0.1, -0.2, 0.3])
+        XCTAssertEqual(telemetry.squid?.momentEmu, [1e-6, -2e-6, 3e-6])
+        XCTAssertEqual(telemetry.baseline.state, "idle")
+        XCTAssertTrue(snapshot.allowedCommands.contains(.startBaseline))
+
+        let ack = try StationMessage.decode(fixture("ack-baseline"))
+        XCTAssertEqual(ack.accepted, true)
+        XCTAssertEqual(ack.snapshot.instrument?.baseline.state, "recording")
+        XCTAssertTrue(ack.snapshot.allowedCommands.contains(.stopBaseline))
+
+        let review = try StationMessage.decode(fixture("snapshot-calibration")).snapshot
+        let calibration = try XCTUnwrap(review.instrument?.afCalibration)
+        XCTAssertNil(review.sourceCup)
+        XCTAssertTrue(review.allowedCommands.isEmpty)
+        XCTAssertEqual(calibration.coil, "transverse")
+        XCTAssertEqual(calibration.state, "review")
+        XCTAssertEqual(calibration.points.last, [0.3, 0.6, 6.0])
     }
 
     func testIncompatibleMessagesAreRejected() throws {
@@ -183,13 +210,13 @@ final class DemoSessionTests: XCTestCase {
         XCTAssertEqual(session.link, .demo)
         let start = try XCTUnwrap(session.snapshot)
         XCTAssertEqual(start.phase, "measuring")
-        XCTAssertEqual(start.allowedCommands, [.pause, .halt])
+        XCTAssertEqual(start.allowedCommands, [.pause, .halt, .startBaseline])
 
         session.request(.pause, at: start.revision)
         let paused = try XCTUnwrap(session.snapshot)
         XCTAssertEqual(paused.phase, "paused")
         XCTAssertEqual(paused.revision, start.revision + 1)
-        XCTAssertEqual(paused.allowedCommands, [.resume, .halt])
+        XCTAssertEqual(paused.allowedCommands, [.resume, .halt, .startBaseline])
 
         session.request(.halt, at: start.revision)
         XCTAssertEqual(session.snapshot?.phase, "paused", "A stale revision must not act")
@@ -197,7 +224,7 @@ final class DemoSessionTests: XCTestCase {
 
         session.request(.halt, at: paused.revision)
         XCTAssertEqual(session.snapshot?.phase, "halted")
-        XCTAssertEqual(session.snapshot?.allowedCommands, [])
+        XCTAssertEqual(session.snapshot?.allowedCommands, [.startBaseline])
     }
 
     func testDemoClockOnlyAdvancesWhileMeasuring() throws {

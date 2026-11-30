@@ -19,11 +19,13 @@ final class CompanionSession {
     struct Notice {
         let text: String
         let isError: Bool
+        var baseline = false
     }
 
     private struct PendingCommand {
         let id: UUID
         let sentAt: ContinuousClock.Instant
+        let action: WorkflowCommand
     }
 
     private(set) var link: Link = .offline
@@ -32,9 +34,12 @@ final class CompanionSession {
     private(set) var notice: Notice?
     private(set) var issue: String?
     var commandPending: Bool { pending != nil }
+    var baselinePending: Bool { pending?.action.isBaseline == true }
 
     private var pending: PendingCommand?
     private var demoSeconds = 0
+    private var demoLogging = false
+    private var demoBaselineSamples = 0
     private var credentials: (url: URL, token: String)?
     private var generation = UUID()
     private var connectionTask: Task<Void, Never>?
@@ -93,8 +98,9 @@ final class CompanionSession {
     }
 
     private func clearLiveState() {
-        if pending != nil {
-            notice = Notice(text: "Command outcome is unknown. Review the station state before retrying.", isError: true)
+        if let pending {
+            notice = Notice(text: "Command outcome is unknown. Review the station state before retrying.",
+                            isError: true, baseline: pending.action.isBaseline)
         }
         pending = nil
         snapshot = nil
@@ -127,7 +133,8 @@ final class CompanionSession {
                         return
                     }
                     if let pending = self.pending, pending.sentAt.duration(to: .now) > .seconds(6) {
-                        self.notice = Notice(text: "The station did not acknowledge this request. Review its current state.", isError: true)
+                        self.notice = Notice(text: "The station did not acknowledge this request. Review its current state.",
+                                             isError: true, baseline: pending.action.isBaseline)
                         self.pending = nil
                     }
                 }
@@ -181,21 +188,31 @@ final class CompanionSession {
         if message.type == .ack, let pending, message.id == pending.id,
            let text = message.message, let accepted = message.accepted {
             self.pending = nil
-            notice = Notice(text: text, isError: !accepted)
+            notice = Notice(text: text, isError: !accepted, baseline: pending.action.isBaseline)
         }
     }
 
     func request(_ action: WorkflowCommand, at revision: Int) {
         guard let snapshot, snapshot.revision == revision,
               snapshot.allowedCommands.contains(action), pending == nil else {
-            notice = Notice(text: "Workflow changed. Review the current status before issuing a command.", isError: true)
+            notice = Notice(text: "Workflow changed. Review the current status before issuing a command.",
+                            isError: true, baseline: action.isBaseline)
             return
         }
         if link == .demo {
+            if action.isBaseline {
+                demoLogging = action == .startBaseline
+                if demoLogging { demoBaselineSamples = 0 }
+                updateDemo(phase: snapshot.phase, revision: revision + 1)
+                notice = Notice(text: demoLogging ? "Demo baseline logging started." : "Demo baseline logging stopped.",
+                                isError: false, baseline: true)
+                return
+            }
             let phase = switch action {
             case .pause: "paused"
             case .resume: "measuring"
             case .halt: "halted"
+            default: snapshot.phase
             }
             updateDemo(phase: phase, revision: revision + 1)
             notice = Notice(text: "Demo workflow \(phase).", isError: false)
@@ -204,7 +221,7 @@ final class CompanionSession {
         guard link == .live, let socket else { return }
         let id = UUID()
         notice = nil
-        pending = PendingCommand(id: id, sentAt: .now)
+        pending = PendingCommand(id: id, sentAt: .now, action: action)
         let command = ClientMessage(type: "command", id: id, action: action, revision: revision)
         Task { [weak self] in
             guard let self, self.socket === socket, self.pending?.id == id else { return }
@@ -228,12 +245,15 @@ final class CompanionSession {
         disconnect()
         link = .demo
         demoSeconds = 83
+        demoLogging = false
+        demoBaselineSamples = 0
         updateDemo(phase: "measuring", revision: 1)
     }
 
     func tickDemo() {
-        guard link == .demo, let snapshot, snapshot.phase == "measuring" else { return }
-        demoSeconds += 1
+        guard link == .demo, let snapshot else { return }
+        if snapshot.phase == "measuring" { demoSeconds += 1 }
+        if demoLogging { demoBaselineSamples += 1 }
         updateDemo(phase: snapshot.phase, revision: snapshot.revision)
     }
 
@@ -247,10 +267,18 @@ final class CompanionSession {
             revision: revision, station: "Demo Station", mode: "simulation", phase: phase,
             sample: "DEMO-01A", step: "Step 3 of 8", treatment: "AF 20 mT",
             elapsed: String(format: "%02d:%02d:%02d", demoSeconds / 3600, demoSeconds / 60 % 60, demoSeconds % 60),
-            controlEnabled: true, allowedCommands: actions,
+            controlEnabled: true, allowedCommands: actions + [demoLogging ? .stopBaseline : .startBaseline],
             diagnostics: ["SQUID", "Vacuum", "AF Demag", "DC Motors"].map {
                 StationSnapshot.Instrument(name: $0, state: "simulated")
-            }
+            },
+            sourceCup: phase == "halted" ? nil : SourceCup(number: 12, specimen: "DEMO-01A"),
+            instrument: InstrumentTelemetry(
+                motion: .init(liftFraction: phase == "halted" ? 0.12 : 0.88,
+                              turnDegrees: Double(demoSeconds % 4 * 90), trayMode: "xy", trayXy: nil, clearanceSlot: 46),
+                squid: .init(timestamp: "", source: "Measurement", simulated: true,
+                             volts: [0.00387, -0.00175, 0.000194], momentEmu: [1.23e-6, -7.51e-7, 3.4e-7], stale: false),
+                baseline: .init(state: demoLogging ? "recording" : "idle", samples: demoBaselineSamples), afCalibration: nil
+            )
         )
         receivedAt = Date()
     }

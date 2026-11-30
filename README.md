@@ -2,7 +2,7 @@
 
 # RAPID Mobile
 
-RAPID Mobile brings the live [RAPID desktop](https://github.com/duserzym/RAPID) paleomagnetism workflow to iPhone and iPad. Monitor the sample, step, treatment, elapsed time, and instrument status. With desktop authorization, request **Pause**, **Resume**, or **Halt**.
+RAPID Mobile brings the live [RAPID desktop](https://github.com/duserzym/RAPID) paleomagnetism workflow to iPhone and iPad. See the active tray cup, instrument cutaway, SQUID readings in volts and emu, and AF sweep progress and review points. With desktop authorization, request **Pause**, **Resume**, or **Halt**, or start and stop the baseline CSV on the station. Set up and apply AF calibrations at the desktop.
 
 [Project website](https://duserzym.github.io/rapidmobile/) · [Setup guide](https://duserzym.github.io/rapidmobile/guide/) · [WebSocket protocol](PROTOCOL.md)
 

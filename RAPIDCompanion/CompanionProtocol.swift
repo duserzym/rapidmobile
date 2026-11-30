@@ -2,17 +2,72 @@ import Foundation
 
 enum WorkflowCommand: String, Codable, CaseIterable, Identifiable {
     case pause, resume, halt
+    case startBaseline = "start_baseline"
+    case stopBaseline = "stop_baseline"
 
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .startBaseline: "Log baseline"
+        case .stopBaseline: "Stop logging"
+        default: rawValue.capitalized
+        }
+    }
+
+    var isBaseline: Bool { self == .startBaseline || self == .stopBaseline }
 
     var icon: String {
         switch self {
         case .pause: "pause.fill"
         case .resume: "play.fill"
         case .halt: "stop.fill"
+        case .startBaseline: "record.circle"
+        case .stopBaseline: "stop.circle"
         }
     }
+}
+
+struct SourceCup: Decodable, Equatable {
+    let number: Int
+    let specimen: String
+}
+
+struct InstrumentTelemetry: Decodable {
+    struct Motion: Decodable {
+        let liftFraction: Double?
+        let turnDegrees: Double?
+        let trayMode: String
+        let trayXy: [Double]?
+        let clearanceSlot: Int
+    }
+
+    struct Squid: Decodable {
+        let timestamp: String
+        let source: String
+        let simulated: Bool
+        let volts: [Double]?
+        let momentEmu: [Double]?
+        let stale: Bool
+    }
+
+    struct Baseline: Decodable {
+        let state: String
+        let samples: Int
+    }
+
+    struct AFCalibration: Decodable {
+        let coil: String
+        let state: String
+        let simulated: Bool
+        let point: Int
+        let total: Int
+        let points: [[Double]]
+    }
+
+    let motion: Motion
+    let squid: Squid?
+    let baseline: Baseline
+    let afCalibration: AFCalibration?
 }
 
 struct StationSnapshot: Decodable {
@@ -33,12 +88,14 @@ struct StationSnapshot: Decodable {
     let controlEnabled: Bool
     let allowedCommands: [WorkflowCommand]
     let diagnostics: [Instrument]
+    let sourceCup: SourceCup?
+    let instrument: InstrumentTelemetry?
 }
 
 extension StationSnapshot {
     private enum CodingKeys: String, CodingKey {
         case revision, station, mode, phase, sample, step, treatment, elapsed
-        case controlEnabled, allowedCommands, diagnostics
+        case controlEnabled, allowedCommands, diagnostics, sourceCup, instrument
     }
 
     /// Commands this app does not know are dropped instead of rejecting the whole
@@ -57,7 +114,9 @@ extension StationSnapshot {
             controlEnabled: try values.decode(Bool.self, forKey: .controlEnabled),
             allowedCommands: try values.decode([String].self, forKey: .allowedCommands)
                 .compactMap(WorkflowCommand.init(rawValue:)),
-            diagnostics: try values.decode([Instrument].self, forKey: .diagnostics)
+            diagnostics: try values.decode([Instrument].self, forKey: .diagnostics),
+            sourceCup: try? values.decode(SourceCup.self, forKey: .sourceCup),
+            instrument: try? values.decode(InstrumentTelemetry.self, forKey: .instrument)
         )
     }
 }

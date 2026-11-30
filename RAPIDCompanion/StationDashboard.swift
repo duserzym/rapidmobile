@@ -31,11 +31,15 @@ struct StationDashboard: View {
                         runCard(snapshot)
                         if widthClass == .regular && !textSize.isAccessibilitySize {
                             HStack(alignment: .top, spacing: 18) {
-                                instruments(snapshot)
+                                VStack(spacing: 18) {
+                                    if let telemetry = snapshot.instrument { liveInstrument(telemetry, snapshot) }
+                                    instruments(snapshot)
+                                }
                                 controls(snapshot)
                             }
                         } else {
                             controls(snapshot)
+                            if let telemetry = snapshot.instrument { liveInstrument(telemetry, snapshot) }
                             instruments(snapshot)
                         }
                     } else {
@@ -235,19 +239,151 @@ struct StationDashboard: View {
             .foregroundStyle(instrument.state == "connected" ? mint : instrument.state == "fault" ? .orange : .secondary)
     }
 
-    private func controls(_ snapshot: StationSnapshot) -> some View {
+    private func liveInstrument(_ telemetry: InstrumentTelemetry, _ snapshot: StationSnapshot) -> some View {
         card {
+            Label("Instrument mirror", systemImage: "waveform.path")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 8) {
+                    cutaway(telemetry, snapshot).frame(minWidth: 148)
+                    cupInset(telemetry, snapshot).frame(width: 90)
+                }
+                VStack {
+                    cutaway(telemetry, snapshot)
+                    cupInset(telemetry, snapshot).frame(width: 100)
+                }
+            }
+            Divider()
+            squidReadout(telemetry.squid)
+            baseline(telemetry.baseline, snapshot)
+            if let calibration = telemetry.afCalibration {
+                Divider()
+                afCalibration(calibration)
+            }
+        }
+    }
+
+    private func cutaway(_ telemetry: InstrumentTelemetry, _ snapshot: StationSnapshot) -> some View {
+        InstrumentCutaway(motion: telemetry.motion, phase: snapshot.phase, treatment: snapshot.treatment,
+                          simulated: snapshot.mode == "simulation", calibration: telemetry.afCalibration)
+    }
+
+    private func cupInset(_ telemetry: InstrumentTelemetry, _ snapshot: StationSnapshot) -> some View {
+        CupInset(cup: snapshot.sourceCup, phase: snapshot.phase, xy: telemetry.motion.trayMode == "xy",
+                 clearance: telemetry.motion.clearanceSlot)
+    }
+
+    private func number(_ values: [Double]?, _ index: Int) -> String {
+        guard let values, values.indices.contains(index), values[index].isFinite else { return "—" }
+        return String(format: "%.4g", values[index])
+    }
+
+    @ViewBuilder private func squidReadout(_ squid: InstrumentTelemetry.Squid?) -> some View {
+        Label("SQUID", systemImage: "waveform").font(.subheadline.bold())
+        if let squid {
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
+                GridRow {
+                    Text("Axis")
+                    Text("DVM V")
+                    Text("Moment emu")
+                }
+                .foregroundStyle(.secondary)
+                ForEach(0..<3) { axis in
+                    GridRow {
+                        Text(["X", "Y", "Z"][axis]).bold()
+                        Text(number(squid.volts, axis))
+                        Text(number(squid.momentEmu, axis))
+                    }
+                }
+            }
+            .font(.caption.monospacedDigit())
+            Text([squid.stale ? "Last reading" : nil, squid.simulated ? "Simulated" : nil, squid.source.capitalized]
+                .compactMap { $0 }.joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(squid.stale ? Color.orange : Color.secondary)
+        } else {
+            Text("Waiting for SQUID readings").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private func baseline(_ baseline: InstrumentTelemetry.Baseline, _ snapshot: StationSnapshot) -> some View {
+        let status = switch baseline.state {
+        case "recording": "Recording · \(baseline.samples) samples"
+        case "stopping": "Finishing the baseline CSV"
+        case "saved": "Saved \(baseline.samples) samples on the station"
+        case "error": "Baseline logging failed. Check the desktop."
+        default: "Baseline idle"
+        }
+        Text(status).font(.caption).foregroundStyle(baseline.state == "error" ? Color.orange : Color.secondary)
+        if let action = snapshot.allowedCommands.first(where: \.isBaseline) {
+            Button {
+                session.request(action, at: snapshot.revision)
+            } label: {
+                Label(action.title, systemImage: action.icon)
+                    .frame(minHeight: 32)
+            }
+            .buttonStyle(.bordered)
+            .disabled(session.commandPending)
+            .accessibilityIdentifier(action.rawValue)
+        }
+        if session.baselinePending { ProgressView("Waiting for station") }
+        if let notice = session.notice, notice.baseline {
+            Text(notice.text).font(.caption).foregroundStyle(notice.isError ? .orange : mint)
+        }
+    }
+
+    @ViewBuilder private func afCalibration(_ calibration: InstrumentTelemetry.AFCalibration) -> some View {
+        let coil = calibration.coil == "axial" ? "Axial (Z)" : "Transverse"
+        let status = switch calibration.state {
+        case "sweeping": "Point \(calibration.point) of \(calibration.total)"
+        case "stopping": "Stopping and verifying field cutoff"
+        case "recovering": "Verifying field cutoff"
+        case "verified": "Safe state verified"
+        case "review": "Curve ready for review at the station"
+        case "error": "Check calibration at the station"
+        default: "Setting up at the station"
+        }
+        Label("AF calibration · \(coil)", systemImage: "scope").font(.subheadline.bold())
+        Text(calibration.simulated ? "Simulated · \(status)" : status)
+            .font(.caption).foregroundStyle(.secondary)
+        if calibration.state == "sweeping", calibration.total > 0 {
+            ProgressView(value: Double(calibration.point), total: Double(calibration.total))
+        }
+        if !calibration.points.isEmpty {
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
+                GridRow {
+                    Text("Drive V")
+                    Text("Monitor V")
+                    Text("Field mT")
+                }
+                .foregroundStyle(.secondary)
+                ForEach(calibration.points.indices, id: \.self) { index in
+                    GridRow {
+                        Text(number(calibration.points[index], 0))
+                        Text(number(calibration.points[index], 1))
+                        Text(number(calibration.points[index], 2))
+                    }
+                }
+            }
+            .font(.caption.monospacedDigit())
+        }
+    }
+
+    private func controls(_ snapshot: StationSnapshot) -> some View {
+        let actions = snapshot.allowedCommands.filter { !$0.isBaseline }
+        return card {
             Label("Workflow controls", systemImage: "slider.horizontal.3")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             if !snapshot.controlEnabled {
                 Text("Enable remote workflow control on the desktop to operate here.")
                     .foregroundStyle(.secondary)
-            } else if snapshot.allowedCommands.isEmpty {
+            } else if actions.isEmpty {
                 Text("There are currently no available workflow commands.")
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(snapshot.allowedCommands) { action in
+                ForEach(actions) { action in
                     Button {
                         confirmation = Confirmation(action: action, revision: snapshot.revision)
                         confirming = true
@@ -261,10 +397,10 @@ struct StationDashboard: View {
                     .accessibilityIdentifier("workflow-\(action.rawValue)")
                 }
             }
-            if session.commandPending {
+            if session.commandPending && !session.baselinePending {
                 ProgressView("Waiting for desktop acknowledgment")
             }
-            if let notice = session.notice {
+            if let notice = session.notice, !notice.baseline {
                 Text(notice.text).foregroundStyle(notice.isError ? .orange : mint)
             }
         }
@@ -296,6 +432,164 @@ struct StationDashboard: View {
         case "error": "Check the RAPID desktop for the error and recovery status."
         default: nil
         }
+    }
+}
+
+private struct InstrumentCutaway: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let motion: InstrumentTelemetry.Motion
+    let phase: String
+    let treatment: String
+    let simulated: Bool
+    let calibration: InstrumentTelemetry.AFCalibration?
+
+    private var specimen: Double? {
+        if let observed = motion.liftFraction { return min(1, max(0, observed)) }
+        if simulated {
+            return ["loading": 0.12, "positioning": 0.74, "treating": 0.62,
+                    "measuring": 0.88, "returning": 0.12][phase]
+        }
+        return nil
+    }
+
+    private var afActive: Bool {
+        calibration?.state == "sweeping" || (phase == "treating" &&
+            ["AF", "ARM", "ATAF", "UAF", "RR"].contains { treatment.uppercased().hasPrefix($0) })
+    }
+
+    var body: some View {
+        let stageX = motion.trayXy?.first ?? 0
+        let stageY = motion.trayXy?.dropFirst().first ?? 0
+        let squidActive = phase == "measuring"
+        GeometryReader { geometry in
+            let top = 21.0
+            let travel = Double(geometry.size.height) - top - 12
+            let width = geometry.size.width
+            ZStack {
+                Capsule().fill(.white.opacity(0.095)).frame(width: 16, height: travel + 8)
+                    .position(x: 32, y: top + travel / 2)
+                RoundedRectangle(cornerRadius: 3).fill(.blue.opacity(0.53)).frame(width: 52, height: 8)
+                    .position(x: 32 + stageX * 6, y: top + travel * 0.12 + stageY * 2)
+                RoundedRectangle(cornerRadius: 2).strokeBorder(.green.opacity(0.6), lineWidth: 2)
+                    .frame(width: 34, height: 8).position(x: 32, y: top + travel * 0.38)
+                RoundedRectangle(cornerRadius: 3).strokeBorder(.orange.opacity(afActive ? 1 : 0.5), lineWidth: 3)
+                    .frame(width: 43, height: 11).position(x: 32, y: top + travel * 0.62)
+                HStack(spacing: 3) {
+                    ForEach(0..<3) { _ in
+                        Ellipse().strokeBorder(.mint.opacity(squidActive ? 1 : 0.6), lineWidth: 1.5)
+                            .frame(width: 11, height: 7)
+                    }
+                }
+                .position(x: 32, y: top + travel * 0.88)
+                if let specimen {
+                    let distance = top - 12 + travel * specimen
+                    Rectangle().fill(.yellow.opacity(0.85)).frame(width: 2, height: distance)
+                        .position(x: 32, y: 12 + distance / 2)
+                    RoundedRectangle(cornerRadius: 1.5).fill(.yellow).frame(width: 8, height: 6)
+                        .position(x: 32, y: top + travel * specimen)
+                }
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4).fill(.white.opacity(0.18))
+                    Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1).frame(width: 10, height: 10)
+                    if let degrees = motion.turnDegrees {
+                        Rectangle().fill(.white).frame(width: 1, height: 4).offset(y: -2)
+                            .rotationEffect(.degrees(degrees))
+                    }
+                }
+                .frame(width: 20, height: 15).position(x: 32, y: 12)
+                Group {
+                    caption("Turn motor", 12, width)
+                    caption(motion.trayMode == "xy" ? "XY tray" : "Sample chain", top + travel * 0.12, width)
+                    caption("Susceptibility coil", top + travel * 0.38, width)
+                    caption("AF coils", top + travel * 0.62, width, afActive ? .orange : .secondary)
+                    caption("SQUID X / Y / Z", top + travel * 0.88, width, squidActive ? .mint : .secondary)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: specimen)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: stageX)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: stageY)
+        }
+        .frame(height: 128)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Instrument cutaway. Turn motor, sample tray, susceptibility coil, AF coils, SQUID sensors")
+        .accessibilityValue(phase.capitalized)
+    }
+
+    private func caption(_ label: String, _ y: Double, _ width: CGFloat, _ tint: Color = .secondary) -> some View {
+        Text(label).font(.caption2).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 62)
+            .position(x: width / 2, y: y)
+    }
+}
+
+private struct CupInset: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+    let cup: SourceCup?
+    let phase: String
+    let xy: Bool
+    let clearance: Int
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Text(cup.map { "Cup \($0.number)" } ?? "Cup —")
+                .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                .foregroundStyle(cup == nil ? Color.secondary : .yellow)
+            GeometryReader { geometry in
+                let size = geometry.size
+                Canvas { context, _ in
+                    if xy {
+                        for slot in 1...100 {
+                            let point = center(slot, size)
+                            let ring = Path(ellipseIn: CGRect(x: point.x - 1.45, y: point.y - 1.45, width: 2.9, height: 2.9))
+                            if slot == clearance {
+                                context.stroke(ring, with: .color(.secondary), lineWidth: 0.7)
+                            } else {
+                                context.fill(ring, with: .color(.white.opacity(0.38)))
+                            }
+                        }
+                    } else {
+                        let mid = size.height / 2
+                        var track = Path()
+                        track.move(to: CGPoint(x: 8, y: mid))
+                        track.addLine(to: CGPoint(x: size.width - 8, y: mid))
+                        context.stroke(track, with: .color(.secondary), lineWidth: 1)
+                        for link in 0..<5 {
+                            let x = 8 + (size.width - 16) * CGFloat(link) / 4
+                            context.fill(Path(ellipseIn: CGRect(x: x - 2.5, y: mid - 2.5, width: 5, height: 5)),
+                                         with: .color(.white.opacity(0.5)))
+                        }
+                    }
+                }
+                if let cup, !xy || (1...100).contains(cup.number) {
+                    let point = xy ? center(cup.number, size) : CGPoint(x: size.width / 2, y: size.height / 2)
+                    Circle().fill(.yellow).frame(width: 5, height: 5).position(point)
+                    Circle().strokeBorder(.yellow, lineWidth: 1)
+                        .frame(width: 9, height: 9).scaleEffect(pulse ? 1.65 : 1)
+                        .opacity(pulse ? 0 : 0.8).position(point)
+                }
+            }
+            .frame(height: 70)
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(cup.map { "Source cup \($0.number), \($0.specimen)" } ?? "No active queue cup")
+        .task(id: "\(cup?.number ?? 0)-\(phase == "measuring")") {
+            pulse = false
+            guard cup != nil, !reduceMotion else { return }
+            try? await Task.sleep(for: .milliseconds(40))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.65)) { pulse = true }
+        }
+    }
+
+    private func center(_ slot: Int, _ size: CGSize) -> CGPoint {
+        let row = (slot - 1) / 10
+        let column = (slot - 1) % 10
+        return CGPoint(x: (CGFloat(column) + 0.5 + (row.isMultiple(of: 2) ? 0 : 0.5)) * size.width / 10.5,
+                       y: (CGFloat(row) + 0.5) * size.height / 10)
     }
 }
 
