@@ -2,7 +2,7 @@
 
 # RAPID Mobile
 
-RAPID Mobile brings the live [RAPID desktop](https://github.com/duserzym/RAPID) paleomagnetism workflow to iPhone and iPad. See the active tray cup, instrument cutaway, SQUID readings in volts and emu, and AF sweep progress and review points. With desktop authorization, request **Pause**, **Resume**, or **Halt**, or start and stop the baseline CSV on the station. Set up and apply AF calibrations at the desktop.
+RAPID Mobile brings the live [RAPID desktop](https://github.com/duserzym/RAPID) paleomagnetism workflow to iPhone, iPad, and Android phones and tablets. See the active tray cup, instrument cutaway, SQUID readings in volts and emu, and AF sweep progress and review points. With desktop authorization, request **Pause**, **Resume**, or **Halt**, or start and stop the baseline CSV on the station. Set up and apply AF calibrations at the desktop.
 
 [Project website](https://duserzym.github.io/rapidmobile/) · [Setup guide](https://duserzym.github.io/rapidmobile/guide/) · [WebSocket protocol](PROTOCOL.md)
 
@@ -30,8 +30,38 @@ Both screens were captured in the iOS simulator using the app’s **Demo Mode**.
 
 The desktop owns workflow state and safety checks. Sharing starts read-only. Enabling **Allow remote workflow control** makes the currently valid commands available to paired devices.
 
+## Android
+
+The native Android app lives in [`android/`](android/) (Kotlin, Jetpack Compose, Material 3, Android 8.0 / API 26 or later, package `edu.umn.irm.rapidcompanion`).
+
+### Build and test
+
+With JDK 17 and the Android SDK installed:
+
+```bash
+cd android
+./gradlew testDebugUnitTest assembleDebug lint
+```
+
+If `android/gradle/wrapper/gradle-wrapper.jar` has not been generated yet in your checkout, run `gradle wrapper --gradle-version 8.11.1` inside `android/` once (the [Android build workflow](.github/workflows/android-build.yml) does this automatically in CI).
+
+### Install the debug APK
+
+- **From a local build:** connect an Android device with USB debugging enabled and run:
+  ```bash
+  adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+  ```
+- **From GitHub Actions:** download the `rapid-companion-debug-apk` artifact from the [Android build workflow](.github/workflows/android-build.yml), transfer `app-debug.apk` to your Android device (or install with `adb install`), and allow installing from that source if prompted.
+
+### Pair with a station
+
+1. Open **RAPID** on Android and tap **Demo Mode** to explore the dashboard without a station, or tap **Connect Station** (or the top-right connection icon).
+2. On the desktop, open **File → Mobile Companion → Start sharing / Pair device**.
+3. Scan the QR code with **Scan Pairing Code** inside the app or with your Android camera (which opens the `rapid-companion://` deep link and pre-fills the form), or type `wss://<station-host>/rapid/v1` and the pairing key manually.
+4. Review the station address and tap **Connect**. Like the iOS app, the pairing key is kept only in memory and cleared once connected.
+
 ## Documentation and builds
 
 The public website is published from [`docs/`](docs/) by the [GitHub Pages workflow](.github/workflows/pages.yml). The [iPhone and iPad build](.github/workflows/ios-build.yml) verifies the universal target. Run it with the screenshots option to capture the current Demo Mode dashboard for both device sizes.
 
-The same workflow also runs `swift test`, which decodes messages recorded from the real desktop bridge (`Tests/RapidCompanionCoreTests/Fixtures`) and exercises the session's revision rules. Re-record the fixtures after a desktop protocol change with `tools/export_companion_fixtures.py <fixtures-dir>` in the RAPID repository.
+Both the iOS workflow (`swift test`) and the [Android build](.github/workflows/android-build.yml) (`./gradlew testDebugUnitTest`) decode the same messages recorded from the real desktop bridge (`Tests/RapidCompanionCoreTests/Fixtures`) and exercise the session's revision rules. Re-record the fixtures after a desktop protocol change with `tools/export_companion_fixtures.py <fixtures-dir>` in the RAPID repository.
