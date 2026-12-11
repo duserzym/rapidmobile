@@ -2,6 +2,7 @@ package edu.umn.irm.rapidcompanion.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,8 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Circle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Pause
@@ -56,6 +55,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -71,7 +72,8 @@ import edu.umn.irm.rapidcompanion.protocol.PairingLink
 import edu.umn.irm.rapidcompanion.protocol.StationSnapshot
 import edu.umn.irm.rapidcompanion.protocol.WorkflowCommand
 import edu.umn.irm.rapidcompanion.session.CompanionSession
-import edu.umn.irm.rapidcompanion.ui.theme.LocalRapidLabColors
+import edu.umn.irm.rapidcompanion.ui.theme.RapidStatus
+import edu.umn.irm.rapidcompanion.ui.theme.RapidTheme
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -97,15 +99,16 @@ fun StationDashboardScreen(
     onDismissConfirmation: () -> Unit,
     onRequestBaseline: (WorkflowCommand, Int) -> Unit,
 ) {
+    val tokens = RapidTheme.tokens
     val isWide = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact &&
         LocalDensity.current.fontScale < 1.35f
     val horizontalPadding = if (isWide) 32.dp else 16.dp
 
     val backgroundBrush = Brush.verticalGradient(
         colors = listOf(
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
-            MaterialTheme.colorScheme.background,
-            MaterialTheme.colorScheme.surfaceContainerLowest,
+            tokens.canvasTop,
+            tokens.canvas,
+            tokens.canvasBottom,
         ),
     )
 
@@ -113,10 +116,17 @@ fun StationDashboardScreen(
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text("RAPID Companion") },
+                title = {
+                    Text(
+                        text = "RAPID Companion",
+                        color = tokens.ink,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    scrolledContainerColor = tokens.surfaceStrong,
+                    actionIconContentColor = tokens.tint,
                 ),
                 actions = {
                     IconButton(onClick = onOpenConnection) {
@@ -130,7 +140,24 @@ fun StationDashboardScreen(
         },
         modifier = Modifier
             .fillMaxSize()
-            .background(backgroundBrush),
+            .background(backgroundBrush)
+            .drawBehind {
+                val span = maxOf(size.width, size.height, 1f)
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(tokens.backdropMaroonGlow, Color.Transparent),
+                        center = Offset(size.width * 0.12f, size.height * 0.08f),
+                        radius = span * 0.55f,
+                    ),
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(tokens.backdropGoldGlow, Color.Transparent),
+                        center = Offset(size.width * 0.88f, size.height * 0.10f),
+                        radius = span * 0.45f,
+                    ),
+                )
+            },
     ) { innerPadding ->
         Box(
             contentAlignment = Alignment.TopCenter,
@@ -238,49 +265,38 @@ fun StationDashboardScreen(
 
 @Composable
 private fun Masthead(sessionState: CompanionSession.State) {
-    val labColors = LocalRapidLabColors.current
+    val tokens = RapidTheme.tokens
     val snapshot = sessionState.snapshot
     val stationTitle = snapshot?.station?.takeIf { it.isNotBlank() } ?: "RAPID station"
-    val linkActive = sessionState.link == CompanionSession.Link.LIVE ||
-        sessionState.link == CompanionSession.Link.DEMO
-    val linkColor = if (linkActive) labColors.liveMint else MaterialTheme.colorScheme.onSurfaceVariant
+    val linkStatus = linkStatus(sessionState.link)
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.semantics(mergeDescendants = true) {},
-        ) {
-            Icon(
-                imageVector = if (sessionState.link == CompanionSession.Link.LIVE) {
-                    Icons.Filled.Sensors
-                } else {
-                    Icons.Filled.Circle
-                },
-                contentDescription = null,
-                tint = linkColor,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = sessionState.link.title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = linkColor,
-            )
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        RapidStatusChip(
+            status = linkStatus,
+            detail = sessionState.link.title,
+            icon = if (sessionState.link == CompanionSession.Link.LIVE) Icons.Filled.Sensors else null,
+        )
 
         Text(
             text = stationTitle,
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
+            color = if (tokens.isDark) tokens.ink else tokens.maroon,
             modifier = Modifier.semantics { heading() },
+        )
+
+        Box(
+            modifier = Modifier
+                .width(44.dp)
+                .height(3.dp)
+                .background(tokens.gold, RoundedCornerShape(2.dp)),
         )
 
         if (snapshot != null) {
             Text(
                 text = if (snapshot.mode == "simulation") "No-Comm simulation" else "Hardware mode",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = tokens.muted,
             )
         }
     }
@@ -293,7 +309,7 @@ private fun OfflineCard(
     onDisconnect: () -> Unit,
     onStartDemo: () -> Unit,
 ) {
-    val labColors = LocalRapidLabColors.current
+    val tokens = RapidTheme.tokens
     DashboardCard {
         CardHeader(title = "Station status", icon = Icons.Filled.GraphicEq)
         if (sessionState.link == CompanionSession.Link.CONNECTING) {
@@ -302,46 +318,69 @@ private fun OfflineCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CircularProgressIndicator(
+                    color = tokens.tint,
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.5.dp,
                 )
                 Text(
                     text = "Waiting for live station data",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = tokens.ink,
                 )
             }
-            OutlinedButton(onClick = onDisconnect) {
+            OutlinedButton(
+                onClick = onDisconnect,
+                border = BorderStroke(1.dp, tokens.outline),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = tokens.surfaceStrong,
+                    contentColor = tokens.ink,
+                ),
+            ) {
                 Text("Cancel")
             }
         } else {
-            Text(
-                text = sessionState.issue
-                    ?: "Connect to the desktop to view workflow and instrument status.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (sessionState.issue != null) {
-                    labColors.warningAmber
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
+            if (sessionState.issue != null) {
+                RapidStatusChip(
+                    status = RapidStatus.ERROR,
+                    detail = sessionState.issue,
+                )
+            } else {
+                Text(
+                    text = "Connect to the desktop to view workflow and instrument status.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = tokens.muted,
+                )
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Button(onClick = onOpenConnection) {
+                Button(
+                    onClick = onOpenConnection,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = tokens.maroon,
+                        contentColor = Color.White,
+                    ),
+                ) {
                     Text("Connect Station")
                 }
-                OutlinedButton(onClick = onStartDemo) {
+                OutlinedButton(
+                    onClick = onStartDemo,
+                    border = BorderStroke(1.dp, tokens.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = tokens.surfaceStrong,
+                        contentColor = tokens.ink,
+                    ),
+                ) {
                     Text("Demo Mode")
                 }
             }
         }
 
         sessionState.notice?.let { notice ->
-            Text(
-                text = notice.text,
-                style = MaterialTheme.typography.bodySmall,
-                color = labColors.warningAmber,
+            RapidStatusChip(
+                status = if (notice.isError) RapidStatus.WARNING else RapidStatus.READY,
+                detail = notice.text,
             )
         }
     }
@@ -353,13 +392,10 @@ private fun RunCard(
     link: CompanionSession.Link,
     receivedAtMillis: Long?,
 ) {
-    val labColors = LocalRapidLabColors.current
+    val tokens = RapidTheme.tokens
     val phaseText = snapshot.phase.replace('_', ' ').replaceFirstChar { it.uppercase() }
-    val phaseColor = when (snapshot.phase) {
-        "error", "halted", "paused" -> labColors.warningAmber
-        "idle" -> MaterialTheme.colorScheme.onSurface
-        else -> labColors.liveMint
-    }
+    val status = workflowPhaseStatus(snapshot.phase)
+    val phaseColor = tokens.statusStyle(status).foreground
     val phaseDetail = when (snapshot.phase) {
         "returning" -> "RAPID is returning the station to its safe state."
         "saving" -> "RAPID is writing the measurement record."
@@ -374,11 +410,18 @@ private fun RunCard(
     }
 
     DashboardCard {
-        CardHeader(
-            title = "Workflow",
-            icon = Icons.Filled.GraphicEq,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            CardHeader(
+                title = "Workflow",
+                icon = Icons.Filled.GraphicEq,
+                tint = tokens.muted,
+            )
+            RapidStatusChip(status = status)
+        }
         Text(
             text = phaseText,
             style = MaterialTheme.typography.headlineMedium,
@@ -389,10 +432,10 @@ private fun RunCard(
             Text(
                 text = phaseDetail,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = tokens.muted,
             )
         }
-        HorizontalDivider(color = labColors.cardBorder)
+        HorizontalDivider(color = tokens.outline)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ValueRow(label = "Sample", value = snapshot.sample)
             ValueRow(label = "Step", value = snapshot.step)
@@ -403,7 +446,7 @@ private fun RunCard(
             Text(
                 text = "Updated $formattedUpdate",
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = tokens.muted,
             )
         }
     }
@@ -411,6 +454,7 @@ private fun RunCard(
 
 @Composable
 private fun ValueRow(label: String, value: String) {
+    val tokens = RapidTheme.tokens
     Row(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -421,13 +465,14 @@ private fun ValueRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = tokens.muted,
             modifier = Modifier.width(96.dp),
         )
         Text(
             text = value.ifBlank { "\u2014" },
             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Medium,
+            color = tokens.ink,
             modifier = Modifier.weight(1f),
         )
     }
@@ -440,7 +485,7 @@ private fun LiveInstrumentCard(
     sessionState: CompanionSession.State,
     onRequestBaseline: (WorkflowCommand, Int) -> Unit,
 ) {
-    val labColors = LocalRapidLabColors.current
+    val tokens = RapidTheme.tokens
     DashboardCard {
         CardHeader(title = "Instrument mirror", icon = Icons.Filled.GraphicEq)
 
@@ -492,7 +537,7 @@ private fun LiveInstrumentCard(
             }
         }
 
-        HorizontalDivider(color = labColors.cardBorder)
+        HorizontalDivider(color = tokens.outline)
         SquidReadout(squid = telemetry.squid)
         BaselineSection(
             baseline = telemetry.baseline,
@@ -502,7 +547,7 @@ private fun LiveInstrumentCard(
         )
 
         telemetry.afCalibration?.let { calibration ->
-            HorizontalDivider(color = labColors.cardBorder)
+            HorizontalDivider(color = tokens.outline)
             AfCalibrationSection(calibration = calibration)
         }
     }
@@ -510,7 +555,7 @@ private fun LiveInstrumentCard(
 
 @Composable
 private fun SquidReadout(squid: InstrumentTelemetry.Squid?) {
-    val labColors = LocalRapidLabColors.current
+    val tokens = RapidTheme.tokens
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -519,12 +564,14 @@ private fun SquidReadout(squid: InstrumentTelemetry.Squid?) {
             Icon(
                 imageVector = Icons.Filled.GraphicEq,
                 contentDescription = null,
+                tint = tokens.tint,
                 modifier = Modifier.size(16.dp),
             )
             Text(
                 text = "SQUID",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
+                color = tokens.ink,
             )
         }
 
@@ -534,19 +581,19 @@ private fun SquidReadout(squid: InstrumentTelemetry.Squid?) {
                 Text(
                     text = "Axis",
                     style = tableStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tokens.muted,
                     modifier = Modifier.width(44.dp),
                 )
                 Text(
                     text = "DVM V",
                     style = tableStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tokens.muted,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = "Moment emu",
                     style = tableStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tokens.muted,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -561,43 +608,39 @@ private fun SquidReadout(squid: InstrumentTelemetry.Squid?) {
                         text = axis,
                         style = tableStyle,
                         fontWeight = FontWeight.Bold,
+                        color = tokens.ink,
                         modifier = Modifier.width(44.dp),
                     )
                     Text(
                         text = formatScientific(squid.volts, index),
                         style = tableStyle,
+                        color = tokens.ink,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = formatScientific(squid.momentEmu, index),
                         style = tableStyle,
+                        color = tokens.ink,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
-            val meta = buildList {
-                if (squid.stale) add("Last reading")
-                if (squid.simulated) add("Simulated")
-                if (squid.source.isNotBlank()) {
-                    add(squid.source.replaceFirstChar { it.uppercase() })
-                }
-            }.joinToString(" \u00B7 ")
-            if (meta.isNotEmpty()) {
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (squid.stale) {
-                        labColors.warningAmber
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
+            val sourceLabel = squid.source.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+            val chipStatus = when {
+                squid.stale -> RapidStatus.WARNING
+                squid.simulated -> RapidStatus.SIMULATED
+                else -> RapidStatus.READY
             }
+            val chipDetail = buildList {
+                if (squid.stale) add("Last reading")
+                if (sourceLabel != null) add(sourceLabel)
+            }.joinToString(" \u00B7 ").ifEmpty { null }
+            RapidStatusChip(status = chipStatus, detail = chipDetail)
         } else {
             Text(
                 text = "Waiting for SQUID readings",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = tokens.muted,
             )
         }
     }
@@ -610,24 +653,20 @@ private fun BaselineSection(
     sessionState: CompanionSession.State,
     onRequestBaseline: (WorkflowCommand, Int) -> Unit,
 ) {
-    val labColors = LocalRapidLabColors.current
-    val status = when (baseline.state) {
+    val tokens = RapidTheme.tokens
+    val statusText = when (baseline.state) {
         "recording" -> "Recording \u00B7 ${baseline.samples} samples"
         "stopping" -> "Finishing the baseline CSV"
         "saved" -> "Saved ${baseline.samples} samples on the station"
         "error" -> "Baseline logging failed. Check the desktop."
         else -> "Baseline idle"
     }
+    val statusLevel = baselineStateStatus(baseline.state)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = status,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (baseline.state == "error") {
-                labColors.warningAmber
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+        RapidStatusChip(
+            status = statusLevel,
+            detail = statusText,
         )
 
         val baselineAction = snapshot.allowedCommands.firstOrNull { it.isBaseline }
@@ -635,6 +674,11 @@ private fun BaselineSection(
             OutlinedButton(
                 onClick = { onRequestBaseline(baselineAction, snapshot.revision) },
                 enabled = !sessionState.commandPending,
+                border = BorderStroke(1.dp, tokens.outline),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = tokens.surfaceStrong,
+                    contentColor = tokens.ink,
+                ),
             ) {
                 Icon(
                     imageVector = commandIcon(baselineAction),
@@ -652,23 +696,23 @@ private fun BaselineSection(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 CircularProgressIndicator(
+                    color = tokens.tint,
                     modifier = Modifier.size(16.dp),
                     strokeWidth = 2.dp,
                 )
                 Text(
                     text = "Waiting for station",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tokens.muted,
                 )
             }
         }
 
         val notice = sessionState.notice
         if (notice != null && notice.baseline) {
-            Text(
-                text = notice.text,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (notice.isError) labColors.warningAmber else labColors.liveMint,
+            RapidStatusChip(
+                status = if (notice.isError) RapidStatus.ERROR else RapidStatus.READY,
+                detail = notice.text,
             )
         }
     }
@@ -676,8 +720,9 @@ private fun BaselineSection(
 
 @Composable
 private fun AfCalibrationSection(calibration: InstrumentTelemetry.AFCalibration) {
+    val tokens = RapidTheme.tokens
     val coil = if (calibration.coil == "axial") "Axial (Z)" else "Transverse"
-    val status = when (calibration.state) {
+    val statusText = when (calibration.state) {
         "sweeping" -> "Point ${calibration.point} of ${calibration.total}"
         "stopping" -> "Stopping and verifying field cutoff"
         "recovering" -> "Verifying field cutoff"
@@ -686,7 +731,7 @@ private fun AfCalibrationSection(calibration: InstrumentTelemetry.AFCalibration)
         "error" -> "Check calibration at the station"
         else -> "Setting up at the station"
     }
-    val subtitle = if (calibration.simulated) "Simulated \u00B7 $status" else status
+    val statusLevel = calibrationStateStatus(calibration.state, calibration.simulated)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -696,25 +741,28 @@ private fun AfCalibrationSection(calibration: InstrumentTelemetry.AFCalibration)
             Icon(
                 imageVector = Icons.Filled.TrackChanges,
                 contentDescription = null,
+                tint = tokens.tint,
                 modifier = Modifier.size(16.dp),
             )
             Text(
                 text = "AF calibration \u00B7 $coil",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
+                color = tokens.ink,
             )
         }
 
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        RapidStatusChip(
+            status = statusLevel,
+            detail = statusText,
         )
 
         if (calibration.state == "sweeping" && calibration.total > 0) {
             val fraction = (calibration.point.toFloat() / calibration.total.toFloat()).coerceIn(0f, 1f)
             LinearProgressIndicator(
                 progress = { fraction },
+                color = tokens.tint,
+                trackColor = tokens.outline,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -725,19 +773,19 @@ private fun AfCalibrationSection(calibration: InstrumentTelemetry.AFCalibration)
                 Text(
                     text = "Drive V",
                     style = tableStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tokens.muted,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = "Monitor V",
                     style = tableStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tokens.muted,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = "Field mT",
                     style = tableStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tokens.muted,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -750,16 +798,19 @@ private fun AfCalibrationSection(calibration: InstrumentTelemetry.AFCalibration)
                     Text(
                         text = formatScientific(point, 0),
                         style = tableStyle,
+                        color = tokens.ink,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = formatScientific(point, 1),
                         style = tableStyle,
+                        color = tokens.ink,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = formatScientific(point, 2),
                         style = tableStyle,
+                        color = tokens.ink,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -770,23 +821,20 @@ private fun AfCalibrationSection(calibration: InstrumentTelemetry.AFCalibration)
 
 @Composable
 private fun DiagnosticsCard(snapshot: StationSnapshot) {
-    val labColors = LocalRapidLabColors.current
+    val tokens = RapidTheme.tokens
     DashboardCard {
         CardHeader(title = "Instrument status", icon = Icons.Filled.Speed)
         if (snapshot.diagnostics.isEmpty()) {
             Text(
                 text = "Waiting for the desktop diagnostic refresh.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = tokens.muted,
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 snapshot.diagnostics.forEach { instrument ->
-                    val tint = when (instrument.state) {
-                        "connected" -> labColors.liveMint
-                        "fault" -> labColors.warningAmber
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
+                    val status = diagnosticStateStatus(instrument.state)
+                    val stateDetail = instrument.state.replaceFirstChar { it.uppercase() }
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
@@ -797,28 +845,15 @@ private fun DiagnosticsCard(snapshot: StationSnapshot) {
                         Text(
                             text = instrument.name,
                             style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
+                            color = tokens.ink,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (instrument.state == "fault") {
-                                    Icons.Filled.ErrorOutline
-                                } else {
-                                    Icons.Filled.Circle
-                                },
-                                contentDescription = null,
-                                tint = tint,
-                                modifier = Modifier.size(12.dp),
-                            )
-                            Text(
-                                text = instrument.state.replaceFirstChar { it.uppercase() },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = tint,
-                            )
-                        }
+                        RapidStatusChip(
+                            status = status,
+                            detail = stateDetail,
+                        )
                     }
                 }
             }
@@ -833,7 +868,7 @@ private fun WorkflowControlsCard(
     onPromptCommand: (WorkflowCommand, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val labColors = LocalRapidLabColors.current
+    val tokens = RapidTheme.tokens
     val workflowActions = snapshot.allowedCommands.filter { !it.isBaseline }
 
     DashboardCard(modifier = modifier) {
@@ -843,43 +878,81 @@ private fun WorkflowControlsCard(
             Text(
                 text = "Enable remote workflow control on the desktop to operate here.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = tokens.muted,
             )
         } else if (workflowActions.isEmpty()) {
             Text(
                 text = "There are currently no available workflow commands.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = tokens.muted,
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 workflowActions.forEach { action ->
-                    val accent = if (action == WorkflowCommand.HALT) {
-                        labColors.warningAmber
+                    if (action == WorkflowCommand.HALT) {
+                        val errorStyle = tokens.statusStyle(RapidStatus.ERROR)
+                        OutlinedButton(
+                            onClick = { onPromptCommand(action, snapshot.revision) },
+                            enabled = !sessionState.commandPending,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (sessionState.commandPending) {
+                                    tokens.outline
+                                } else {
+                                    errorStyle.border
+                                },
+                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = errorStyle.background,
+                                contentColor = errorStyle.foreground,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = commandIcon(action),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(action.title)
+                        }
+                    } else if (action == WorkflowCommand.RESUME) {
+                        Button(
+                            onClick = { onPromptCommand(action, snapshot.revision) },
+                            enabled = !sessionState.commandPending,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = tokens.maroon,
+                                contentColor = Color.White,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = commandIcon(action),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(action.title)
+                        }
                     } else {
-                        labColors.liveMint
-                    }
-                    OutlinedButton(
-                        onClick = { onPromptCommand(action, snapshot.revision) },
-                        enabled = !sessionState.commandPending,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (sessionState.commandPending) {
-                                MaterialTheme.colorScheme.outlineVariant
-                            } else {
-                                accent.copy(alpha = 0.65f)
-                            },
-                        ),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(
-                            imageVector = commandIcon(action),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(action.title)
+                        OutlinedButton(
+                            onClick = { onPromptCommand(action, snapshot.revision) },
+                            enabled = !sessionState.commandPending,
+                            border = BorderStroke(1.dp, tokens.outline),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = tokens.surfaceStrong,
+                                contentColor = tokens.ink,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = commandIcon(action),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(action.title)
+                        }
                     }
                 }
             }
@@ -891,23 +964,23 @@ private fun WorkflowControlsCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 CircularProgressIndicator(
+                    color = tokens.tint,
                     modifier = Modifier.size(16.dp),
                     strokeWidth = 2.dp,
                 )
                 Text(
                     text = "Waiting for desktop acknowledgment",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tokens.muted,
                 )
             }
         }
 
         val notice = sessionState.notice
         if (notice != null && !notice.baseline) {
-            Text(
-                text = notice.text,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (notice.isError) labColors.warningAmber else labColors.liveMint,
+            RapidStatusChip(
+                status = if (notice.isError) RapidStatus.ERROR else RapidStatus.READY,
+                detail = notice.text,
             )
         }
     }
@@ -919,9 +992,13 @@ private fun CommandConfirmationDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val tokens = RapidTheme.tokens
     val isHalt = confirmation.action == WorkflowCommand.HALT
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = tokens.ink,
+        textContentColor = tokens.muted,
         title = { Text("${confirmation.action.title} workflow?") },
         text = {
             Text(
@@ -937,11 +1014,14 @@ private fun CommandConfirmationDialog(
                 onClick = onConfirm,
                 colors = if (isHalt) {
                     ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
+                        containerColor = Color(0xFFB91C1C),
+                        contentColor = Color.White,
                     )
                 } else {
-                    ButtonDefaults.buttonColors()
+                    ButtonDefaults.buttonColors(
+                        containerColor = tokens.maroon,
+                        contentColor = Color.White,
+                    )
                 },
             ) {
                 Text(confirmation.action.title)
@@ -960,18 +1040,22 @@ private fun DashboardCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val labColors = LocalRapidLabColors.current
+    val tokens = RapidTheme.tokens
+    val outerShape = RoundedCornerShape(20.dp)
+    val innerShape = RoundedCornerShape(19.dp)
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, labColors.cardBorder),
+        shape = outerShape,
+        color = tokens.surface,
+        border = BorderStroke(1.dp, tokens.outline),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(1.dp)
+                .border(width = 1.dp, color = tokens.border, shape = innerShape)
+                .padding(19.dp),
             content = content,
         )
     }
@@ -981,7 +1065,7 @@ private fun DashboardCard(
 private fun CardHeader(
     title: String,
     icon: ImageVector,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
+    tint: Color = if (RapidTheme.tokens.isDark) RapidTheme.tokens.ink else RapidTheme.tokens.maroon,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1002,6 +1086,89 @@ private fun CardHeader(
         )
     }
 }
+
+@Composable
+internal fun RapidStatusChip(
+    status: RapidStatus,
+    detail: String? = null,
+    icon: ImageVector? = null,
+    modifier: Modifier = Modifier,
+) {
+    val style = RapidTheme.tokens.statusStyle(status)
+    val trimmed = detail?.trim().orEmpty()
+    val label = if (trimmed.isEmpty() || trimmed.equals(status.prefix, ignoreCase = true)) {
+        status.prefix
+    } else {
+        "${status.prefix} \u2014 $trimmed"
+    }
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = style.background,
+        border = BorderStroke(1.dp, style.border),
+        modifier = modifier.semantics(mergeDescendants = true) {},
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = style.foreground,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = style.foreground,
+            )
+        }
+    }
+}
+
+private fun linkStatus(link: CompanionSession.Link): RapidStatus = when (link) {
+    CompanionSession.Link.LIVE -> RapidStatus.READY
+    CompanionSession.Link.DEMO -> RapidStatus.SIMULATED
+    CompanionSession.Link.CONNECTING -> RapidStatus.ACTIVE
+    CompanionSession.Link.OFFLINE -> RapidStatus.UNAVAILABLE
+}
+
+private fun workflowPhaseStatus(phase: String): RapidStatus = when (phase.lowercase(Locale.US)) {
+    "idle", "complete", "ready" -> RapidStatus.READY
+    "paused", "halted", "stopping", "recovering" -> RapidStatus.WARNING
+    "error", "fault" -> RapidStatus.ERROR
+    "unavailable", "offline", "disconnected" -> RapidStatus.UNAVAILABLE
+    "simulated" -> RapidStatus.SIMULATED
+    else -> RapidStatus.ACTIVE
+}
+
+private fun diagnosticStateStatus(state: String): RapidStatus = when (state.lowercase(Locale.US)) {
+    "connected", "ready", "ok", "idle", "verified" -> RapidStatus.READY
+    "active", "running", "busy", "recording", "sweeping", "measuring" -> RapidStatus.ACTIVE
+    "warning", "degraded", "stale", "paused" -> RapidStatus.WARNING
+    "fault", "error", "failed" -> RapidStatus.ERROR
+    "simulated", "demo" -> RapidStatus.SIMULATED
+    else -> RapidStatus.UNAVAILABLE
+}
+
+private fun baselineStateStatus(state: String): RapidStatus = when (state.lowercase(Locale.US)) {
+    "recording", "stopping" -> RapidStatus.ACTIVE
+    "saved", "idle" -> RapidStatus.READY
+    "error" -> RapidStatus.ERROR
+    else -> RapidStatus.UNAVAILABLE
+}
+
+private fun calibrationStateStatus(state: String, simulated: Boolean): RapidStatus =
+    when (state.lowercase(Locale.US)) {
+        "error" -> RapidStatus.ERROR
+        "stopping", "recovering" -> RapidStatus.WARNING
+        "verified", "review" -> if (simulated) RapidStatus.SIMULATED else RapidStatus.READY
+        else -> if (simulated) RapidStatus.SIMULATED else RapidStatus.ACTIVE
+    }
 
 private fun commandIcon(command: WorkflowCommand): ImageVector = when (command) {
     WorkflowCommand.PAUSE -> Icons.Filled.Pause

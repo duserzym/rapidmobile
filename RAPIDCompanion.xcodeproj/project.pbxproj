@@ -9,11 +9,13 @@
 		A10100000000000000000003 = {isa = PBXBuildFile; fileRef = A10200000000000000000003; };
 		A10100000000000000000004 = {isa = PBXBuildFile; fileRef = A10200000000000000000004; };
 		A10100000000000000000005 = {isa = PBXBuildFile; fileRef = A10200000000000000000005; };
+		A10100000000000000000006 = {isa = PBXBuildFile; fileRef = A10200000000000000000008; };
 
 		A10200000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RapidCompanionApp.swift; sourceTree = "<group>"; };
 		A10200000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StationDashboard.swift; sourceTree = "<group>"; };
 		A10200000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionProtocol.swift; sourceTree = "<group>"; };
 		A10200000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionSession.swift; sourceTree = "<group>"; };
+		A10200000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RapidTheme.swift; sourceTree = "<group>"; };
 		A10200000000000000000005 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A10200000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "RAPID Companion.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 
@@ -27,7 +29,7 @@
 			children = (
 				A10200000000000000000001, A10200000000000000000002,
 				A10200000000000000000003, A10200000000000000000004,
-				A10200000000000000000005,
+				A10200000000000000000008, A10200000000000000000005,
 			);
 			path = RAPIDCompanion;
 			sourceTree = "<group>";
@@ -45,6 +47,7 @@
 			files = (
 				A10100000000000000000001, A10100000000000000000002,
 				A10100000000000000000003, A10100000000000000000004,
+				A10100000000000000000006,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

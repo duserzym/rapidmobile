@@ -60,6 +60,10 @@ If `android/gradle/wrapper/gradle-wrapper.jar` has not been generated yet in you
 3. Scan the QR code with **Scan Pairing Code** inside the app or with your Android camera (which opens the `rapid-companion://` deep link and pre-fills the form), or type `wss://<station-host>/rapid/v1` and the pairing key manually.
 4. Review the station address and tap **Connect**. Like the iOS app, the pairing key is kept only in memory and cleared once connected.
 
+## Visual theme
+
+Both the iOS and Android apps share the RAPID desktop's UMN Maroon (`#7A0219`) and Gold (`#FDB515`) frosted-glass visual language from `RapidPy/rapid_main/rapid_main/glass_theme.py`, defined with matching tokens in `RAPIDCompanion/RapidTheme.swift` and `android/app/src/main/java/edu/umn/irm/rapidcompanion/ui/theme/RapidTheme.kt`. Light appearance (warm off-white canvas `#F6EFED`, translucent white glass cards with a maroon hairline outline, and maroon primary actions) is the default to match the desktop; both platforms also follow system Dark Mode with a maroon-tinted near-black canvas (`#140B0E`) and gold accent for dim-lab use. Android turns Material dynamic colour off so the brand theme always applies, and status chips on both platforms display the desktop's text prefixes (`READY`, `ACTIVE`, `WARNING`, `ERROR`, `UNAVAILABLE`, `SIMULATED`) so state never depends on colour alone.
+
 ## Documentation and builds
 
 The public website is published from [`docs/`](docs/) by the [GitHub Pages workflow](.github/workflows/pages.yml). The [iPhone and iPad build](.github/workflows/ios-build.yml) verifies the universal target. Run it with the screenshots option to capture the current Demo Mode dashboard for both device sizes.

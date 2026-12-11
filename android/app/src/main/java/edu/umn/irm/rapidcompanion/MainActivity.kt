@@ -27,8 +27,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
 
         if (savedInstanceState == null) {
@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            RapidCompanionTheme(darkTheme = true, dynamicColor = true) {
+            RapidCompanionTheme {
                 StationDashboardScreen(
                     windowSizeClass = windowSizeClass,
                     uiState = uiState,

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -43,9 +45,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -55,7 +59,8 @@ import androidx.core.content.ContextCompat
 import edu.umn.irm.rapidcompanion.StationUiState
 import edu.umn.irm.rapidcompanion.protocol.PairingLink
 import edu.umn.irm.rapidcompanion.session.CompanionSession
-import edu.umn.irm.rapidcompanion.ui.theme.LocalRapidLabColors
+import edu.umn.irm.rapidcompanion.ui.theme.RapidStatus
+import edu.umn.irm.rapidcompanion.ui.theme.RapidTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,7 +76,7 @@ fun ConnectionSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val labColors = LocalRapidLabColors.current
+    val tokens = RapidTheme.tokens
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val hasCamera = remember(context) {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
@@ -95,6 +100,8 @@ fun ConnectionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = tokens.ink,
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -112,6 +119,8 @@ fun ConnectionSheet(
                 Text(
                     text = "Station Connection",
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (tokens.isDark) tokens.ink else tokens.maroon,
                     modifier = Modifier.semantics { heading() },
                 )
                 TextButton(onClick = onDismiss) {
@@ -133,6 +142,10 @@ fun ConnectionSheet(
                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                         }
                     },
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(
@@ -144,10 +157,9 @@ fun ConnectionSheet(
                     Text("Scan Pairing Code")
                 }
                 cameraIssue?.let { issue ->
-                    Text(
-                        text = issue,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = labColors.warningAmber,
+                    RapidStatusChip(
+                        status = RapidStatus.WARNING,
+                        detail = issue,
                     )
                 }
             }
@@ -213,15 +225,14 @@ fun ConnectionSheet(
             Text(
                 text = "Scan the code or copy the key from File \u2192 Mobile Companion \u2192 Start sharing / Pair device on the RAPID desktop.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = tokens.muted,
             )
 
             val issue = uiState.pairingIssue ?: sessionState.issue
             if (issue != null) {
-                Text(
-                    text = issue,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = labColors.warningAmber,
+                RapidStatusChip(
+                    status = RapidStatus.ERROR,
+                    detail = issue,
                 )
             }
 
@@ -232,18 +243,24 @@ fun ConnectionSheet(
                     modifier = Modifier.padding(vertical = 4.dp),
                 ) {
                     CircularProgressIndicator(
+                        color = tokens.tint,
                         modifier = Modifier.size(20.dp),
                         strokeWidth = 2.5.dp,
                     )
                     Text(
                         text = "Connecting",
                         style = MaterialTheme.typography.bodyMedium,
+                        color = tokens.ink,
                     )
                 }
             } else {
                 Button(
                     onClick = onConnect,
                     enabled = uiState.stationAddress.isNotBlank() && uiState.pairingKey.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = tokens.maroon,
+                        contentColor = Color.White,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Connect")
@@ -251,21 +268,29 @@ fun ConnectionSheet(
             }
 
             if (sessionState.link != CompanionSession.Link.OFFLINE) {
+                val errorStyle = tokens.statusStyle(RapidStatus.ERROR)
                 OutlinedButton(
                     onClick = onDisconnect,
+                    border = BorderStroke(1.dp, errorStyle.border),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = errorStyle.background,
+                        contentColor = errorStyle.foreground,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = "Disconnect",
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    Text("Disconnect")
                 }
             }
 
-            HorizontalDivider()
+            HorizontalDivider(color = tokens.outline)
 
             OutlinedButton(
                 onClick = onStartDemo,
+                border = BorderStroke(1.dp, tokens.outline),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = tokens.surfaceStrong,
+                    contentColor = tokens.ink,
+                ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Demo Mode")

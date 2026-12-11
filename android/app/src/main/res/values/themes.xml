@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.RapidCompanion" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#120C0E</item>
+    <style name="Theme.RapidCompanion" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F6EFED</item>
     </style>
 </resources>
