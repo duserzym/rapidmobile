@@ -8,6 +8,7 @@ struct StationDashboard: View {
         let revision: Int
     }
 
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.dynamicTypeSize) private var textSize
@@ -19,8 +20,7 @@ struct StationDashboard: View {
     @State private var pairingKey = ""
     @State private var pairingIssue: String?
 
-    private let ink = Color(red: 0.06, green: 0.10, blue: 0.17)
-    private let mint = Color(red: 0.45, green: 0.95, blue: 0.72)
+    private var tokens: RapidTokens { RapidTheme.tokens(for: colorScheme) }
 
     var body: some View {
         NavigationStack {
@@ -51,13 +51,7 @@ struct StationDashboard: View {
                 .padding(.vertical, 22)
                 .frame(maxWidth: .infinity)
             }
-            .background {
-                LinearGradient(
-                    colors: [Color(red: 0.08, green: 0.15, blue: 0.26), ink, .black],
-                    startPoint: .topLeading, endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
-            }
+            .background { RapidBackdrop() }
             .navigationTitle("RAPID Companion")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -131,16 +125,23 @@ struct StationDashboard: View {
     private var masthead: some View {
         let station = session.snapshot?.station ?? ""
         return VStack(alignment: .leading, spacing: 9) {
-            Label(session.link.title, systemImage: session.link == .live ? "dot.radiowaves.left.and.right" : "circle")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(session.link == .live || session.link == .demo ? mint : .secondary)
-                .accessibilityIdentifier("stationLink")
+            RapidStatusChip(
+                status: linkStatus(session.link),
+                detail: session.link.title,
+                systemImage: session.link == .live ? "dot.radiowaves.left.and.right" : nil
+            )
+            .accessibilityIdentifier("stationLink")
             Text(station.isEmpty ? "RAPID station" : station)
                 .font(.largeTitle.bold())
+                .foregroundStyle(tokens.isDark ? tokens.ink : tokens.maroon)
                 .accessibilityAddTraits(.isHeader)
+            RoundedRectangle(cornerRadius: 2)
+                .fill(tokens.gold)
+                .frame(width: 44, height: 3)
+                .accessibilityHidden(true)
             if let snapshot = session.snapshot {
                 Text(snapshot.mode == "simulation" ? "No-Comm simulation" : "Hardware mode")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(tokens.muted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -150,38 +151,55 @@ struct StationDashboard: View {
         card {
             Label("Station status", systemImage: "waveform.path")
                 .font(.headline)
+                .foregroundStyle(tokens.isDark ? tokens.ink : tokens.maroon)
             if session.link == .connecting {
                 ProgressView("Waiting for live station data")
+                    .tint(tokens.tint)
+                    .foregroundStyle(tokens.ink)
             } else {
-                Text(session.issue ?? "Connect to the desktop to view workflow and instrument status.")
-                    .foregroundStyle(.secondary)
-                Button("Connect Station") { showingConnection = true }
-                    .buttonStyle(.borderedProminent)
-                Button("Demo Mode") { session.startDemo() }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("startDemo")
+                if let issue = session.issue {
+                    RapidStatusChip(status: .error, detail: issue)
+                } else {
+                    Text("Connect to the desktop to view workflow and instrument status.")
+                        .foregroundStyle(tokens.muted)
+                }
+                HStack(spacing: 12) {
+                    Button("Connect Station") { showingConnection = true }
+                        .buttonStyle(RapidPrimaryButtonStyle())
+                    Button("Demo Mode") { session.startDemo() }
+                        .buttonStyle(RapidGlassButtonStyle())
+                        .accessibilityIdentifier("startDemo")
+                }
             }
             if let notice = session.notice {
-                Text(notice.text).foregroundStyle(.orange)
+                RapidStatusChip(
+                    status: notice.isError ? .warning : .ready,
+                    detail: notice.text
+                )
             }
         }
     }
 
     private func runCard(_ snapshot: StationSnapshot) -> some View {
-        card {
-            Label("Workflow", systemImage: "waveform.path")
-                .font(.headline)
-                .foregroundStyle(.secondary)
+        let status = workflowPhaseStatus(snapshot.phase)
+        return card {
+            HStack {
+                Label("Workflow", systemImage: "waveform.path")
+                    .font(.headline)
+                    .foregroundStyle(tokens.muted)
+                Spacer()
+                RapidStatusChip(status: status)
+            }
             Text(snapshot.phase.replacingOccurrences(of: "_", with: " ").capitalized)
                 .font(.system(.largeTitle, design: .rounded, weight: .semibold))
-                .foregroundStyle(phaseColor(snapshot.phase))
+                .foregroundStyle(tokens.statusStyle(status).foreground)
                 .accessibilityIdentifier("workflowPhase")
             if let detail = phaseDetail(snapshot.phase) {
                 Text(detail)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(tokens.muted)
             }
-            Divider()
+            Divider().overlay(tokens.outline)
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 12) {
                 valueRow("Sample", snapshot.sample)
                 valueRow("Step", snapshot.step)
@@ -191,17 +209,18 @@ struct StationDashboard: View {
             if session.link == .live, let receivedAt = session.receivedAt {
                 Text("Updated \(receivedAt.formatted(date: .omitted, time: .standard))")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(tokens.muted)
             }
         }
     }
 
     private func valueRow(_ label: String, _ value: String) -> some View {
         GridRow {
-            Text(label).foregroundStyle(.secondary)
+            Text(label).foregroundStyle(tokens.muted)
             Text(value.isEmpty ? "—" : value)
                 .fontWeight(.medium)
                 .monospacedDigit()
+                .foregroundStyle(tokens.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -210,20 +229,25 @@ struct StationDashboard: View {
         card {
             Label("Instrument status", systemImage: "gauge.with.dots.needle.33percent")
                 .font(.headline)
+                .foregroundStyle(tokens.isDark ? tokens.ink : tokens.maroon)
                 .accessibilityAddTraits(.isHeader)
             if snapshot.diagnostics.isEmpty {
-                Text("Waiting for the desktop diagnostic refresh.").foregroundStyle(.secondary)
+                Text("Waiting for the desktop diagnostic refresh.")
+                    .foregroundStyle(tokens.muted)
             }
             ForEach(snapshot.diagnostics) { instrument in
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(instrument.name).fixedSize(horizontal: true, vertical: false)
+                    HStack(alignment: .center) {
+                        Text(instrument.name)
+                            .foregroundStyle(tokens.ink)
+                            .fixedSize(horizontal: true, vertical: false)
                         Spacer(minLength: 8)
                         instrumentState(instrument)
                             .fixedSize(horizontal: true, vertical: false)
                     }
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(instrument.name)
+                            .foregroundStyle(tokens.ink)
                         instrumentState(instrument)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -234,15 +258,17 @@ struct StationDashboard: View {
     }
 
     private func instrumentState(_ instrument: StationSnapshot.Instrument) -> some View {
-        Label(instrument.state.capitalized, systemImage: instrument.state == "fault" ? "exclamationmark.circle" : "circle.fill")
-            .font(.subheadline)
-            .foregroundStyle(instrument.state == "connected" ? mint : instrument.state == "fault" ? .orange : .secondary)
+        RapidStatusChip(
+            status: diagnosticStateStatus(instrument.state),
+            detail: instrument.state.capitalized
+        )
     }
 
     private func liveInstrument(_ telemetry: InstrumentTelemetry, _ snapshot: StationSnapshot) -> some View {
         card {
             Label("Instrument mirror", systemImage: "waveform.path")
                 .font(.headline)
+                .foregroundStyle(tokens.isDark ? tokens.ink : tokens.maroon)
                 .accessibilityAddTraits(.isHeader)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 8) {
@@ -254,11 +280,11 @@ struct StationDashboard: View {
                     cupInset(telemetry, snapshot).frame(width: 100)
                 }
             }
-            Divider()
+            Divider().overlay(tokens.outline)
             squidReadout(telemetry.squid)
             baseline(telemetry.baseline, snapshot)
             if let calibration = telemetry.afCalibration {
-                Divider()
+                Divider().overlay(tokens.outline)
                 afCalibration(calibration)
             }
         }
@@ -280,7 +306,9 @@ struct StationDashboard: View {
     }
 
     @ViewBuilder private func squidReadout(_ squid: InstrumentTelemetry.Squid?) -> some View {
-        Label("SQUID", systemImage: "waveform").font(.subheadline.bold())
+        Label("SQUID", systemImage: "waveform")
+            .font(.subheadline.bold())
+            .foregroundStyle(tokens.ink)
         if let squid {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
                 GridRow {
@@ -288,54 +316,65 @@ struct StationDashboard: View {
                     Text("DVM V")
                     Text("Moment emu")
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(tokens.muted)
                 ForEach(0..<3) { axis in
                     GridRow {
                         Text(["X", "Y", "Z"][axis]).bold()
                         Text(number(squid.volts, axis))
                         Text(number(squid.momentEmu, axis))
                     }
+                    .foregroundStyle(tokens.ink)
                 }
             }
             .font(.caption.monospacedDigit())
-            Text([squid.stale ? "Last reading" : nil, squid.simulated ? "Simulated" : nil, squid.source.capitalized]
-                .compactMap { $0 }.joined(separator: " · "))
-                .font(.caption)
-                .foregroundStyle(squid.stale ? Color.orange : Color.secondary)
+            let chipStatus: RapidStatus = squid.stale ? .warning : (squid.simulated ? .simulated : .ready)
+            let chipDetail = [squid.stale ? "Last reading" : nil,
+                              squid.source.isEmpty ? nil : squid.source.capitalized]
+                .compactMap { $0 }.joined(separator: " · ")
+            RapidStatusChip(status: chipStatus, detail: chipDetail.isEmpty ? nil : chipDetail)
         } else {
-            Text("Waiting for SQUID readings").font(.caption).foregroundStyle(.secondary)
+            Text("Waiting for SQUID readings")
+                .font(.caption)
+                .foregroundStyle(tokens.muted)
         }
     }
 
     @ViewBuilder private func baseline(_ baseline: InstrumentTelemetry.Baseline, _ snapshot: StationSnapshot) -> some View {
-        let status = switch baseline.state {
+        let statusText = switch baseline.state {
         case "recording": "Recording · \(baseline.samples) samples"
         case "stopping": "Finishing the baseline CSV"
         case "saved": "Saved \(baseline.samples) samples on the station"
         case "error": "Baseline logging failed. Check the desktop."
         default: "Baseline idle"
         }
-        Text(status).font(.caption).foregroundStyle(baseline.state == "error" ? Color.orange : Color.secondary)
+        RapidStatusChip(status: baselineStateStatus(baseline.state), detail: statusText)
         if let action = snapshot.allowedCommands.first(where: \.isBaseline) {
             Button {
                 session.request(action, at: snapshot.revision)
             } label: {
                 Label(action.title, systemImage: action.icon)
-                    .frame(minHeight: 32)
+                    .frame(minHeight: 24)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(RapidGlassButtonStyle())
             .disabled(session.commandPending)
             .accessibilityIdentifier(action.rawValue)
         }
-        if session.baselinePending { ProgressView("Waiting for station") }
+        if session.baselinePending {
+            ProgressView("Waiting for station")
+                .tint(tokens.tint)
+                .foregroundStyle(tokens.muted)
+        }
         if let notice = session.notice, notice.baseline {
-            Text(notice.text).font(.caption).foregroundStyle(notice.isError ? .orange : mint)
+            RapidStatusChip(
+                status: notice.isError ? .error : .ready,
+                detail: notice.text
+            )
         }
     }
 
     @ViewBuilder private func afCalibration(_ calibration: InstrumentTelemetry.AFCalibration) -> some View {
         let coil = calibration.coil == "axial" ? "Axial (Z)" : "Transverse"
-        let status = switch calibration.state {
+        let statusText = switch calibration.state {
         case "sweeping": "Point \(calibration.point) of \(calibration.total)"
         case "stopping": "Stopping and verifying field cutoff"
         case "recovering": "Verifying field cutoff"
@@ -344,11 +383,16 @@ struct StationDashboard: View {
         case "error": "Check calibration at the station"
         default: "Setting up at the station"
         }
-        Label("AF calibration · \(coil)", systemImage: "scope").font(.subheadline.bold())
-        Text(calibration.simulated ? "Simulated · \(status)" : status)
-            .font(.caption).foregroundStyle(.secondary)
+        Label("AF calibration · \(coil)", systemImage: "scope")
+            .font(.subheadline.bold())
+            .foregroundStyle(tokens.ink)
+        RapidStatusChip(
+            status: calibrationStateStatus(calibration.state, simulated: calibration.simulated),
+            detail: statusText
+        )
         if calibration.state == "sweeping", calibration.total > 0 {
             ProgressView(value: Double(calibration.point), total: Double(calibration.total))
+                .tint(tokens.tint)
         }
         if !calibration.points.isEmpty {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
@@ -357,13 +401,14 @@ struct StationDashboard: View {
                     Text("Monitor V")
                     Text("Field mT")
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(tokens.muted)
                 ForEach(calibration.points.indices, id: \.self) { index in
                     GridRow {
                         Text(number(calibration.points[index], 0))
                         Text(number(calibration.points[index], 1))
                         Text(number(calibration.points[index], 2))
                     }
+                    .foregroundStyle(tokens.ink)
                 }
             }
             .font(.caption.monospacedDigit())
@@ -375,34 +420,51 @@ struct StationDashboard: View {
         return card {
             Label("Workflow controls", systemImage: "slider.horizontal.3")
                 .font(.headline)
+                .foregroundStyle(tokens.isDark ? tokens.ink : tokens.maroon)
                 .accessibilityAddTraits(.isHeader)
             if !snapshot.controlEnabled {
                 Text("Enable remote workflow control on the desktop to operate here.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(tokens.muted)
             } else if actions.isEmpty {
                 Text("There are currently no available workflow commands.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(tokens.muted)
             } else {
                 ForEach(actions) { action in
-                    Button {
-                        confirmation = Confirmation(action: action, revision: snapshot.revision)
-                        confirming = true
-                    } label: {
-                        Label(action.title, systemImage: action.icon)
-                            .frame(maxWidth: .infinity, minHeight: 32)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(action == .halt ? .orange : mint)
-                    .disabled(session.commandPending)
-                    .accessibilityIdentifier("workflow-\(action.rawValue)")
+                    workflowActionButton(action, revision: snapshot.revision)
                 }
             }
             if session.commandPending && !session.baselinePending {
                 ProgressView("Waiting for desktop acknowledgment")
+                    .tint(tokens.tint)
+                    .foregroundStyle(tokens.muted)
             }
             if let notice = session.notice, !notice.baseline {
-                Text(notice.text).foregroundStyle(notice.isError ? .orange : mint)
+                RapidStatusChip(
+                    status: notice.isError ? .error : .ready,
+                    detail: notice.text
+                )
             }
+        }
+    }
+
+    @ViewBuilder
+    private func workflowActionButton(_ action: WorkflowCommand, revision: Int) -> some View {
+        let button = Button {
+            confirmation = Confirmation(action: action, revision: revision)
+            confirming = true
+        } label: {
+            Label(action.title, systemImage: action.icon)
+                .frame(maxWidth: .infinity, minHeight: 24)
+        }
+        .disabled(session.commandPending)
+        .accessibilityIdentifier("workflow-\(action.rawValue)")
+
+        if action == .halt {
+            button.buttonStyle(RapidDangerButtonStyle())
+        } else if action == .resume {
+            button.buttonStyle(RapidPrimaryButtonStyle())
+        } else {
+            button.buttonStyle(RapidGlassButtonStyle())
         }
     }
 
@@ -410,18 +472,67 @@ struct StationDashboard: View {
         VStack(alignment: .leading, spacing: 14, content: content)
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 22))
+            .background(tokens.surface, in: RoundedRectangle(cornerRadius: 20))
             .overlay {
-                RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.12))
+                RoundedRectangle(cornerRadius: 19)
+                    .strokeBorder(tokens.border, lineWidth: 1)
+                    .padding(1)
                     .allowsHitTesting(false)
             }
+            .overlay {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(tokens.outline, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: tokens.cardShadow, radius: 14, x: 0, y: 6)
     }
 
-    private func phaseColor(_ phase: String) -> Color {
-        switch phase {
-        case "error", "halted", "paused": .orange
-        case "idle": .primary
-        default: mint
+    private func linkStatus(_ link: CompanionSession.Link) -> RapidStatus {
+        switch link {
+        case .live: .ready
+        case .demo: .simulated
+        case .connecting: .active
+        case .offline: .unavailable
+        }
+    }
+
+    private func workflowPhaseStatus(_ phase: String) -> RapidStatus {
+        switch phase.lowercased() {
+        case "idle", "complete", "ready": .ready
+        case "paused", "halted", "stopping", "recovering": .warning
+        case "error", "fault": .error
+        case "unavailable", "offline", "disconnected": .unavailable
+        case "simulated": .simulated
+        default: .active
+        }
+    }
+
+    private func diagnosticStateStatus(_ state: String) -> RapidStatus {
+        switch state.lowercased() {
+        case "connected", "ready", "ok", "idle", "verified": .ready
+        case "active", "running", "busy", "recording", "sweeping", "measuring": .active
+        case "warning", "degraded", "stale", "paused": .warning
+        case "fault", "error", "failed": .error
+        case "simulated", "demo": .simulated
+        default: .unavailable
+        }
+    }
+
+    private func baselineStateStatus(_ state: String) -> RapidStatus {
+        switch state.lowercased() {
+        case "recording", "stopping": .active
+        case "saved", "idle": .ready
+        case "error": .error
+        default: .unavailable
+        }
+    }
+
+    private func calibrationStateStatus(_ state: String, simulated: Bool) -> RapidStatus {
+        switch state.lowercased() {
+        case "error": .error
+        case "stopping", "recovering": .warning
+        case "verified", "review": simulated ? .simulated : .ready
+        default: simulated ? .simulated : .active
         }
     }
 
@@ -436,6 +547,7 @@ struct StationDashboard: View {
 }
 
 private struct InstrumentCutaway: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let motion: InstrumentTelemetry.Motion
     let phase: String
@@ -458,6 +570,7 @@ private struct InstrumentCutaway: View {
     }
 
     var body: some View {
+        let tokens = RapidTheme.tokens(for: colorScheme)
         let stageX = motion.trayXy?.first ?? 0
         let stageY = motion.trayXy?.dropFirst().first ?? 0
         let squidActive = phase == "measuring"
@@ -466,43 +579,49 @@ private struct InstrumentCutaway: View {
             let travel = Double(geometry.size.height) - top - 12
             let width = geometry.size.width
             ZStack {
-                Capsule().fill(.white.opacity(0.095)).frame(width: 16, height: travel + 8)
+                Capsule().fill(tokens.ink.opacity(0.10)).frame(width: 16, height: travel + 8)
                     .position(x: 32, y: top + travel / 2)
-                RoundedRectangle(cornerRadius: 3).fill(.blue.opacity(0.53)).frame(width: 52, height: 8)
+                RoundedRectangle(cornerRadius: 3).fill(tokens.diagramTray.opacity(0.75)).frame(width: 52, height: 8)
                     .position(x: 32 + stageX * 6, y: top + travel * 0.12 + stageY * 2)
-                RoundedRectangle(cornerRadius: 2).strokeBorder(.green.opacity(0.6), lineWidth: 2)
+                RoundedRectangle(cornerRadius: 2).strokeBorder(tokens.statusReady.opacity(0.75), lineWidth: 2)
                     .frame(width: 34, height: 8).position(x: 32, y: top + travel * 0.38)
-                RoundedRectangle(cornerRadius: 3).strokeBorder(.orange.opacity(afActive ? 1 : 0.5), lineWidth: 3)
+                RoundedRectangle(cornerRadius: 3).strokeBorder(tokens.statusWarning.opacity(afActive ? 1 : 0.45), lineWidth: 3)
                     .frame(width: 43, height: 11).position(x: 32, y: top + travel * 0.62)
                 HStack(spacing: 3) {
                     ForEach(0..<3) { _ in
-                        Ellipse().strokeBorder(.mint.opacity(squidActive ? 1 : 0.6), lineWidth: 1.5)
+                        Ellipse().strokeBorder(tokens.tint.opacity(squidActive ? 1 : 0.45), lineWidth: 1.5)
                             .frame(width: 11, height: 7)
                     }
                 }
                 .position(x: 32, y: top + travel * 0.88)
                 if let specimen {
                     let distance = top - 12 + travel * specimen
-                    Rectangle().fill(.yellow.opacity(0.85)).frame(width: 2, height: distance)
+                    Rectangle().fill(tokens.gold.opacity(0.9)).frame(width: 2, height: distance)
                         .position(x: 32, y: 12 + distance / 2)
-                    RoundedRectangle(cornerRadius: 1.5).fill(.yellow).frame(width: 8, height: 6)
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(tokens.gold)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 1.5)
+                                .strokeBorder(tokens.maroonDark.opacity(0.7), lineWidth: 0.75)
+                        }
+                        .frame(width: 8, height: 6)
                         .position(x: 32, y: top + travel * specimen)
                 }
                 ZStack {
-                    RoundedRectangle(cornerRadius: 4).fill(.white.opacity(0.18))
-                    Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1).frame(width: 10, height: 10)
+                    RoundedRectangle(cornerRadius: 4).fill(tokens.ink.opacity(0.14))
+                    Circle().strokeBorder(tokens.ink.opacity(0.75), lineWidth: 1).frame(width: 10, height: 10)
                     if let degrees = motion.turnDegrees {
-                        Rectangle().fill(.white).frame(width: 1, height: 4).offset(y: -2)
+                        Rectangle().fill(tokens.tint).frame(width: 1.2, height: 4).offset(y: -2)
                             .rotationEffect(.degrees(degrees))
                     }
                 }
                 .frame(width: 20, height: 15).position(x: 32, y: 12)
                 Group {
-                    caption("Turn motor", 12, width)
-                    caption(motion.trayMode == "xy" ? "XY tray" : "Sample chain", top + travel * 0.12, width)
-                    caption("Susceptibility coil", top + travel * 0.38, width)
-                    caption("AF coils", top + travel * 0.62, width, afActive ? .orange : .secondary)
-                    caption("SQUID X / Y / Z", top + travel * 0.88, width, squidActive ? .mint : .secondary)
+                    caption("Turn motor", 12, width, tokens.muted)
+                    caption(motion.trayMode == "xy" ? "XY tray" : "Sample chain", top + travel * 0.12, width, tokens.muted)
+                    caption("Susceptibility coil", top + travel * 0.38, width, tokens.muted)
+                    caption("AF coils", top + travel * 0.62, width, afActive ? tokens.statusWarning : tokens.muted)
+                    caption("SQUID X / Y / Z", top + travel * 0.88, width, squidActive ? tokens.tint : tokens.muted)
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: specimen)
@@ -515,7 +634,7 @@ private struct InstrumentCutaway: View {
         .accessibilityValue(phase.capitalized)
     }
 
-    private func caption(_ label: String, _ y: Double, _ width: CGFloat, _ tint: Color = .secondary) -> some View {
+    private func caption(_ label: String, _ y: Double, _ width: CGFloat, _ tint: Color) -> some View {
         Text(label).font(.caption2).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 62)
             .position(x: width / 2, y: y)
@@ -523,6 +642,7 @@ private struct InstrumentCutaway: View {
 }
 
 private struct CupInset: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
     let cup: SourceCup?
@@ -531,10 +651,11 @@ private struct CupInset: View {
     let clearance: Int
 
     var body: some View {
+        let tokens = RapidTheme.tokens(for: colorScheme)
         VStack(spacing: 5) {
             Text(cup.map { "Cup \($0.number)" } ?? "Cup —")
                 .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
-                .foregroundStyle(cup == nil ? Color.secondary : .yellow)
+                .foregroundStyle(cup == nil ? tokens.muted : tokens.tint)
             GeometryReader { geometry in
                 let size = geometry.size
                 Canvas { context, _ in
@@ -543,9 +664,9 @@ private struct CupInset: View {
                             let point = center(slot, size)
                             let ring = Path(ellipseIn: CGRect(x: point.x - 1.45, y: point.y - 1.45, width: 2.9, height: 2.9))
                             if slot == clearance {
-                                context.stroke(ring, with: .color(.secondary), lineWidth: 0.7)
+                                context.stroke(ring, with: .color(tokens.muted), lineWidth: 0.7)
                             } else {
-                                context.fill(ring, with: .color(.white.opacity(0.38)))
+                                context.fill(ring, with: .color(tokens.ink.opacity(0.28)))
                             }
                         }
                     } else {
@@ -553,27 +674,36 @@ private struct CupInset: View {
                         var track = Path()
                         track.move(to: CGPoint(x: 8, y: mid))
                         track.addLine(to: CGPoint(x: size.width - 8, y: mid))
-                        context.stroke(track, with: .color(.secondary), lineWidth: 1)
+                        context.stroke(track, with: .color(tokens.muted), lineWidth: 1)
                         for link in 0..<5 {
                             let x = 8 + (size.width - 16) * CGFloat(link) / 4
                             context.fill(Path(ellipseIn: CGRect(x: x - 2.5, y: mid - 2.5, width: 5, height: 5)),
-                                         with: .color(.white.opacity(0.5)))
+                                         with: .color(tokens.ink.opacity(0.35)))
                         }
                     }
                 }
                 if let cup, !xy || (1...100).contains(cup.number) {
                     let point = xy ? center(cup.number, size) : CGPoint(x: size.width / 2, y: size.height / 2)
-                    Circle().fill(.yellow).frame(width: 5, height: 5).position(point)
-                    Circle().strokeBorder(.yellow, lineWidth: 1)
-                        .frame(width: 9, height: 9).scaleEffect(pulse ? 1.65 : 1)
-                        .opacity(pulse ? 0 : 0.8).position(point)
+                    Circle()
+                        .fill(tokens.gold)
+                        .overlay { Circle().strokeBorder(tokens.maroonDark, lineWidth: 0.8) }
+                        .frame(width: 6, height: 6)
+                        .position(point)
+                    Circle().strokeBorder(tokens.tint, lineWidth: 1.2)
+                        .frame(width: 10, height: 10).scaleEffect(pulse ? 1.65 : 1)
+                        .opacity(pulse ? 0 : 0.85).position(point)
                 }
             }
             .frame(height: 70)
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 4)
-        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+        .background(tokens.surfaceStrong, in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(tokens.outline, lineWidth: 1)
+                .allowsHitTesting(false)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(cup.map { "Source cup \($0.number), \($0.specimen)" } ?? "No active queue cup")
         .task(id: "\(cup?.number ?? 0)-\(phase == "measuring")") {
@@ -594,6 +724,7 @@ private struct CupInset: View {
 }
 
 private struct ConnectionSheet: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     let session: CompanionSession
     @Binding var address: String
@@ -603,6 +734,7 @@ private struct ConnectionSheet: View {
     @State private var cameraIssue: String?
 
     var body: some View {
+        let tokens = RapidTheme.tokens(for: colorScheme)
         NavigationStack {
             Form {
                 if PairingScanner.isSupported {
@@ -614,9 +746,10 @@ private struct ConnectionSheet: View {
                         }
                         .accessibilityIdentifier("scanPairingCode")
                         if let cameraIssue {
-                            Text(cameraIssue).foregroundStyle(.orange)
+                            RapidStatusChip(status: .warning, detail: cameraIssue)
                         }
                     }
+                    .listRowBackground(tokens.surfaceStrong)
                 }
                 Section {
                     TextField("wss://station.example.org/rapid/v1", text: $address)
@@ -633,29 +766,38 @@ private struct ConnectionSheet: View {
                 } footer: {
                     Text("Scan the code or copy the key from File → Mobile Companion → Start sharing / Pair device on the RAPID desktop.")
                 }
+                .listRowBackground(tokens.surfaceStrong)
                 Section {
                     if session.link == .connecting {
                         ProgressView("Connecting")
+                            .tint(tokens.tint)
                     } else {
-                        Button("Connect") {
+                        Button {
                             pairingIssue = nil
                             session.connect(address: address, token: pairingKey)
+                        } label: {
+                            Text("Connect")
+                                .frame(maxWidth: .infinity)
                         }
+                        .buttonStyle(RapidPrimaryButtonStyle())
                         .accessibilityIdentifier("connectStation")
-                            .disabled(address.isEmpty || pairingKey.isEmpty)
+                        .disabled(address.isEmpty || pairingKey.isEmpty)
                     }
                     if session.link != .offline {
                         Button("Disconnect", role: .destructive) { session.disconnect() }
                     }
                     if let issue = pairingIssue ?? session.issue {
-                        Text(issue).foregroundStyle(.orange)
+                        RapidStatusChip(status: .error, detail: issue)
                     }
                     Button("Demo Mode") {
                         session.startDemo()
                         dismiss()
                     }
                 }
+                .listRowBackground(tokens.surfaceStrong)
             }
+            .scrollContentBackground(.hidden)
+            .background(tokens.canvas)
             .navigationTitle("Station Connection")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -678,6 +820,7 @@ private struct ConnectionSheet: View {
                 }
             }
         }
+        .tint(RapidTheme.tint)
     }
 
     private func scanPairingCode() async {
@@ -739,6 +882,7 @@ private struct PairingScannerScreen: View {
                 }
             }
         }
+        .tint(RapidTheme.tint)
     }
 }
 

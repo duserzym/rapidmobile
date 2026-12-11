@@ -1,5 +1,7 @@
 # RAPID Companion protocol v1
 
+This protocol is consumed by two native mobile clients in this repository: the iOS/iPadOS app (`RAPIDCompanion/`) and the Android app (`android/`). Both test suites verify decoding against the shared desktop fixtures in `Tests/RapidCompanionCoreTests/Fixtures/`.
+
 The app connects using a TLS WebSocket at `/rapid/v1`. A private TLS proxy forwards this path to the desktop bridge on loopback. Each text message is a UTF-8 JSON object with integer `v: 1` and a string `type`.
 
 The client sends `{"v":1,"type":"hello","token":"…"}` as its first message. A valid pairing key grants access to current station telemetry and the set of commands enabled by the desktop operator. The desktop closes unauthorized or incompatible connections. The key is regenerated when sharing starts.
