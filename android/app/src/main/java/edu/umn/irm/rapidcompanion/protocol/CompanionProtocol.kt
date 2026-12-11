@@ -183,6 +183,20 @@ data class StationMessage(
             decode(String(data, StandardCharsets.UTF_8))
 
         fun decode(text: String): StationMessage {
+            // kotlinx.serialization accepts quoted numbers for Int fields; the desktop
+            // bridge never sends them, and the iOS decoder rejects them.
+            try {
+                val root = protocolJson.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject
+                    ?: throw SessionError.Incompatible
+                val snapshot = root["snapshot"] as? kotlinx.serialization.json.JsonObject
+                for (value in listOf(root["v"], snapshot?.get("revision"))) {
+                    if (value is kotlinx.serialization.json.JsonPrimitive && value.isString) {
+                        throw SessionError.Incompatible
+                    }
+                }
+            } catch (_: SerializationException) {
+                throw SessionError.Incompatible
+            }
             val wire = try {
                 protocolJson.decodeFromString(StationMessageWire.serializer(), text)
             } catch (_: SerializationException) {
